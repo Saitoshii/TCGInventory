@@ -70,6 +70,21 @@ Use the *Foil* checkbox to mark shiny versions. Foil cards are shown with a **�
 Use the **Bulk Add** page to quickly insert many cards. Enter one card name per line or upload a JSON file containing a list of card names (or objects with a `name` field; objects that also give `set_code` and `collector_number` are resolved like a CSV row — see [IMPORT.md](IMPORT.md)). Alternatively you can upload a CSV file with the columns `Card Name`, `Set Code`, `Card Number`, `Quantity` and `Language`. Additional columns are ignored. Cards are enriched from the local card database only. A bare name is taken over when the database knows exactly one printing; otherwise the entry goes to **Needs-Review**, where the printing is chosen from a list (see [IMPORT.md](IMPORT.md), "Nur ein Name"). Files encoded as UTF‑8 or Latin‑1 are accepted and Excel's optional `sep=;` line is ignored.
 
 After submitting the form the cards appear in the **Upload Queue** where each entry can be reviewed and edited before adding it to the database.
+
+### Einsortieren
+
+Nach **„Alle übernehmen"** öffnet sich die **Einsortier-Liste**: je Karte das
+Ziel (Ordner, Seite, Platz – bei Produkten der Standort), ob sie in ein
+**neues Fach** kommt oder **zu vorhandenen** Exemplaren („dazu, jetzt 3"), und
+ein Kästchen zum Abhaken. Standard ist die Reihenfolge der Datei, also so, wie
+der gescannte Stapel liegt; „Nach Ordner & Seite" gruppiert für den Gang durch
+den Ordner. „📖" öffnet die Ordnerseite, auf der die neuen Karten mit **NEU**
+markiert sind. „Drucken" gibt eine Liste zum Abhaken auf Papier.
+
+Einzeln hinzugefügte Karten (Formular oder „Übernehmen" in der Warteschlange)
+nennen ihren Platz in der Meldung und sammeln sich je Tag in der Liste
+„Einzeln hinzugefügt". Alle Listen: **Hinzufügen → 📦 Einsortieren** (die Zahl
+im Menü sind die noch offenen Karten). Logik: `einsortieren.py`.
 A small checkbox lets you mark whether a card is foil before uploading.
 Dieselbe Datei ein zweites Mal einzulesen geht nur mit ausdrücklichem Häkchen,
 und die Warteschlange zeigt, was schon im Bestand liegt („Nur neue übernehmen")

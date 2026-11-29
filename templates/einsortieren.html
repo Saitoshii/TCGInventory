@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 class="page-title mb-2">Einsortieren</h2>
+<p class="text-muted">
+  Nach jedem Import entsteht hier eine Liste, wohin die Karten gehören – Ordner,
+  Seite, Platz. Einzeln hinzugefügte Karten sammeln sich je Tag in einer eigenen Liste.
+</p>
+{% if not listen %}
+<div class="empty-state"><span class="ico">📦</span>Noch nichts einzusortieren. Nach dem nächsten
+  Import („Alle übernehmen“) steht die Liste hier.</div>
+{% else %}
+<div class="list-group">
+  {% for l in listen %}
+  <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-2"
+     href="{{ url_for('einsortier_liste', liste=l.id) }}">
+    <span>
+      <strong>{{ l.titel }}</strong>
+      <span class="text-muted small d-block">{{ l.eintraege }} Einträge · {{ l.stueck }} Karten{% if l.benutzer %} · {{ l.benutzer }}{% endif %}</span>
+    </span>
+    {% if l.offen %}
+    <span class="badge bg-warning text-dark">{{ l.offen }} offen</span>
+    {% else %}
+    <span class="badge bg-success">alles einsortiert ✓</span>
+    {% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

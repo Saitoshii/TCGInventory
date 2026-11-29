@@ -72,6 +72,7 @@ from TCGInventory import direktverkauf
 from TCGInventory import lager_manager
 from TCGInventory import bestandspruefung
 from TCGInventory import ordneransicht
+from TCGInventory import einsortieren as einsortieren_modul
 from TCGInventory import sales_export
 from TCGInventory import sortierung
 from TCGInventory import backup_status
@@ -130,7 +131,22 @@ def inject_queue_counts() -> dict:
         "needs_review_count": len(NEEDS_REVIEW),
         "buchhaltung_url": _buchhaltung_url(),
         "formular_id": lambda: uuid.uuid4().hex,
+        "einsortieren_offen": _einsortieren_offen(),
     }
+
+
+def _einsortieren_offen() -> int:
+    """Noch nicht einsortierte Karten — für das Abzeichen im Menü.
+
+    Legt keine Datenbank an, wenn es (noch) keine gibt.
+    """
+    if not os.path.exists(DB_FILE):
+        return 0
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            return einsortieren_modul.offen_gesamt(conn)
+    except sqlite3.Error:
+        return 0
 
 
 #: Kennungen bereits abgeschickter Formulare (Kennung → Zeitpunkt).
@@ -1427,6 +1443,10 @@ def add_card_view():
         # set_code + collector_number + language + foil in the same folder;
         # condition/price are deliberately not part of it (see CLAUDE.md).
         # Products (no set_code/collector_number) always create a new row.
+        neu = not (item_type == "card" and _wird_aufgestockt(
+            set_code, request.form.get("collector_number", ""),
+            request.form.get("language", ""), bool(request.form.get("foil")),
+            folder_id))
         success = add_or_increment_card(
             request.form["name"],
             set_code,
@@ -1447,6 +1467,15 @@ def add_card_view():
             user=session.get("user", "system"),
         )
         if success:
+            # Wohin damit: in die Tagesliste „Einzeln hinzugefügt" und in
+            # die Meldung.
+            with sqlite3.connect(DB_FILE) as conn:
+                liste = einsortieren_modul.liste_fuer_einzelne(
+                    conn, session.get("user", ""))
+                karte = einsortieren_modul.vermerken(
+                    conn, liste, success,
+                    int(request.form.get("quantity", 1) or 1), neu)
+            ziel = _ziel_meldung(karte, neu)
             if item_type == "card" and not set_code:
                 flash("Ohne Set-Code kann eine Bestellung diese Karte nicht "
                       "von selbst finden – sie muss dann von Hand zugeordnet "
@@ -1457,15 +1486,15 @@ def add_card_view():
             # Klick zugeordnet -- von selbst zugeordnet wird nichts.
             # Aus der Ordner-Ansicht angelegt: zurück zu genau dieser Seite.
             if request.form.get("zurueck") == "ordner" and folder_id:
-                flash("Artikel gespeichert.")
+                flash(f"Artikel gespeichert. {ziel}")
                 return _zurueck_zur_ordnerseite(folder_id, page, storage_code)
             aus_position = (request.form.get("aus_position") or "").strip()
             if aus_position.isdigit():
-                flash("Artikel gespeichert. Jetzt der Bestellposition zuordnen.")
+                flash(f"Artikel gespeichert. {ziel} Jetzt der Bestellposition zuordnen.")
                 return redirect(url_for(
                     "order_item_suche", item_id=int(aus_position),
                     q=request.form["name"]))
-            flash("Artikel gespeichert.")
+            flash(f"Artikel gespeichert. {ziel}")
             return redirect(url_for("list_cards"))
         flash("Kein freier Lagerplatz.", "error")
     vorgabe = _vorgabe_fuer_neuen_artikel()
@@ -1818,6 +1847,8 @@ def ordner_ansicht(folder_id: int):
     """Eine Ordnerseite als Raster mit den Karten auf ihren Plätzen."""
     inventur = request.args.get("inventur") == "1"
     suche = (request.args.get("q") or "").strip()
+    # Aus einer Einsortier-Liste aufgerufen: deren Karten hier markieren.
+    neu_liste = (request.args.get("neu") or "").strip()
     with sqlite3.connect(DB_FILE) as conn:
         info = ordneransicht.ordner(conn, folder_id)
         if info is None:
@@ -1833,10 +1864,21 @@ def ordner_ansicht(folder_id: int):
         seiten = ordneransicht.uebersicht(conn, folder_id)
         stand = ordneransicht.fortschritt(conn, folder_id)
         treffer = ordneransicht.suche(conn, folder_id, suche) if suche else []
+        neue, neue_seiten, neu_titel = {}, set(), ""
+        if neu_liste:
+            neue = einsortieren_modul.offen_im_ordner(conn, neu_liste, folder_id)
+            neue_seiten = einsortieren_modul.seiten_mit_offenen(conn, neu_liste, folder_id)
+            zeile = conn.execute("SELECT titel FROM einsortier_listen WHERE id = ?",
+                                 (neu_liste,)).fetchone()
+            neu_titel = zeile[0] if zeile else ""
+            if not zeile:
+                neu_liste = ""
     return render_template(
         "ordner_ansicht.html", ordner=info, nummer=nummer, anzahl=anzahl,
         inventur=inventur, seiten=seiten, stand=stand, suche=suche,
-        treffer=treffer, **daten)
+        treffer=treffer, neu_liste=neu_liste, neue=neue,
+        neue_seiten=neue_seiten, neu_titel=neu_titel,
+        neue_seiten_text=einsortieren_modul.seiten_text(neue_seiten), **daten)
 
 
 def _zurueck_zur_ordnerseite(folder_id: int, nummer, code: str = ""):
@@ -2344,9 +2386,41 @@ def edit_queued_card(index: int):
     )
 
 
-def _uebernimm(card: dict) -> None:
-    """Einen Eintrag der Warteschlange in den Bestand übernehmen."""
-    add_or_increment_card(
+def _wird_aufgestockt(set_code, nummer, sprache, foil, ordner) -> bool:
+    """Liegt diese Karte im Ordner schon? Dann erhöht die Übernahme nur die Menge."""
+    if not (set_code and nummer):
+        return False
+    return lager_manager.find_card_by_identity(
+        set_code, nummer, sprache, foil, ordner) is not None
+
+
+def _ziel_meldung(karte: dict | None, neu: bool) -> str:
+    """Wohin die eben übernommene Karte gehört — als Satz für die Meldung."""
+    if not karte:
+        return ""
+    ziel = einsortieren_modul.ziel_text(karte.get("storage_code"),
+                                        karte.get("location_hint"),
+                                        karte.get("ordner"))
+    if not ziel:
+        return ("Kein Lagerplatz frei – bitte an der Karte Seite und Platz "
+                "eintragen.")
+    if neu:
+        return f"Einsortieren: {ziel}."
+    return (f"Zu den vorhandenen Exemplaren: {ziel} – jetzt "
+            f"{karte.get('quantity')} Stück.")
+
+
+def _uebernimm(card: dict) -> tuple:
+    """Einen Eintrag der Warteschlange in den Bestand übernehmen.
+
+    Gibt ``(Kartennummer, neu)`` zurück — ``neu`` heißt: eigene Zeile und
+    eigenes Fach; sonst lag die Karte schon und nur die Menge stieg.
+    """
+    ordner = _ordner_als_zahl(card.get("folder_id"))
+    neu = not (card.get("item_type", "card") == "card" and _wird_aufgestockt(
+        card.get("set_code", ""), card.get("collector_number", ""),
+        card.get("language", ""), card.get("foil", False), ordner))
+    card_id = add_or_increment_card(
         card["name"],
         card.get("set_code", ""),
         card.get("language", ""),
@@ -2367,6 +2441,7 @@ def _uebernimm(card: dict) -> None:
         date_bought=card.get("date_bought", ""),
         market_price=card.get("market_price"),
     )
+    return card_id, neu
 
 
 @app.route("/cards/upload_queue/add/<int:index>", methods=["POST"])
@@ -2385,10 +2460,15 @@ def upload_card_route(index: int):
             return redirect(url_for("upload_queue_view"))
         card = UPLOAD_QUEUE.pop(stelle)
         vorher = _hoechste_karten_id()
-        _uebernimm(card)
+        card_id, neu = _uebernimm(card)
+    # Einzeln Übernommenes sammelt sich in der Tagesliste „Einzeln hinzugefügt".
+    with sqlite3.connect(DB_FILE) as conn:
+        liste = einsortieren_modul.liste_fuer_einzelne(conn, session.get("user", ""))
+        karte = einsortieren_modul.vermerken(conn, liste, card_id,
+                                             card.get("quantity", 1), neu)
     # ``add_card`` meldet auch ohne Lagerplatz Erfolg — der frühere Zweig
     # „Kein Lagerplatz für …" konnte deshalb nie erreicht werden.
-    flash("Karte übernommen")
+    flash(f"„{card['name']}“ übernommen. {_ziel_meldung(karte, neu)}")
     _melde_fehlende_plaetze(vorher)
     return redirect(url_for("upload_queue_view"))
 
@@ -2404,6 +2484,7 @@ def upload_all_route():
     """
     nur_neue = request.form.get("nur_neue") == "1"
     uebernommen = 0
+    uebernommene: list = []                  # (Kartennummer, Menge, neu)
     with WARTESCHLANGE_SPERRE:
         abgleich = _abgleich_warteschlange() if nur_neue else {}
         vorher = _hoechste_karten_id()
@@ -2417,9 +2498,21 @@ def upload_all_route():
                 if eintrag is card:
                     UPLOAD_QUEUE.pop(stelle)
                     break
-            _uebernimm(card)
+            card_id, neu = _uebernimm(card)
+            uebernommene.append((card_id, card.get("quantity", 1), neu))
             uebernommen += 1
         bleiben = len(UPLOAD_QUEUE)
+    # Wohin das alles gehört: eine Einsortier-Liste in der Reihenfolge der
+    # Datei — so, wie der gescannte Stapel auf dem Tisch liegt.
+    liste = None
+    if uebernommene:
+        with sqlite3.connect(DB_FILE) as conn:
+            jetzt = datetime.now()
+            liste = einsortieren_modul.neue_liste(
+                conn, f"Import vom {jetzt:%d.%m.%Y}, {jetzt:%H:%M} Uhr "
+                      f"({uebernommen} Einträge)", session.get("user", ""))
+            for card_id, menge, neu in uebernommene:
+                einsortieren_modul.vermerken(conn, liste, card_id, menge, neu)
     if nur_neue:
         meldung = f"{uebernommen} neue Einträge übernommen."
         if bleiben:
@@ -2429,9 +2522,12 @@ def upload_all_route():
                         "einzeln entscheiden.")
         flash(meldung, "warning" if bleiben else "success")
     else:
-        flash(f"Alle {uebernommen} Einträge aus der Warteschlange übernommen.")
+        flash(f"Alle {uebernommen} Einträge aus der Warteschlange übernommen. "
+              f"Hier steht, wohin jede Karte gehört.")
     _melde_fehlende_plaetze(vorher)
-    return redirect(url_for("upload_queue_view" if (nur_neue and bleiben) else "list_cards"))
+    if liste:
+        return redirect(url_for("einsortier_liste", liste=liste))
+    return redirect(url_for("upload_queue_view"))
 
 
 @app.route("/cards/upload_queue/clear", methods=["POST"])
@@ -2442,6 +2538,60 @@ def clear_upload_queue():
         UPLOAD_QUEUE.clear()
     flash("Warteschlange geleert")
     return redirect(url_for("upload_queue_view"))
+
+
+# ---------------------------------------------------------------------------
+# Einsortieren: wohin die übernommenen Karten gehören (siehe einsortieren.py)
+# ---------------------------------------------------------------------------
+@app.route("/einsortieren")
+@login_required
+def einsortieren_uebersicht():
+    """Alle Einsortier-Listen, offene zuerst."""
+    with sqlite3.connect(DB_FILE) as conn:
+        listen = einsortieren_modul.uebersicht(conn)
+    return render_template("einsortieren.html", listen=listen)
+
+
+@app.route("/einsortieren/<liste>")
+@login_required
+def einsortier_liste(liste: str):
+    """Eine Einsortier-Liste: je Karte Ordner, Seite und Platz."""
+    sortierung = "ordner" if request.args.get("sort") == "ordner" else "scan"
+    with sqlite3.connect(DB_FILE) as conn:
+        daten = einsortieren_modul.lesen(conn, liste, sortierung)
+    if daten is None:
+        flash("Diese Einsortier-Liste gibt es nicht.", "error")
+        return redirect(url_for("einsortieren_uebersicht"))
+    return render_template("einsortier_liste.html", liste=daten,
+                           sortierung=sortierung)
+
+
+@app.route("/einsortieren/eintrag/<int:eintrag_id>", methods=["POST"])
+@login_required
+def einsortier_abhaken(eintrag_id: int):
+    """Einen Eintrag als einsortiert markieren — oder wieder öffnen."""
+    erledigt = request.form.get("erledigt") == "1"
+    with sqlite3.connect(DB_FILE) as conn:
+        zeile = conn.execute("SELECT liste FROM einsortieren WHERE id = ?",
+                             (eintrag_id,)).fetchone()
+        if zeile is None:
+            flash("Diesen Eintrag gibt es nicht.", "error")
+            return redirect(url_for("einsortieren_uebersicht"))
+        einsortieren_modul.abhaken(conn, eintrag_id, erledigt)
+    return redirect(url_for("einsortier_liste", liste=zeile[0],
+                            sort=request.form.get("sort") or None)
+                    + f"#eintrag-{eintrag_id}")
+
+
+@app.route("/einsortieren/<liste>/alle", methods=["POST"])
+@login_required
+def einsortier_alle(liste: str):
+    """Alles in dieser Liste ist einsortiert."""
+    with sqlite3.connect(DB_FILE) as conn:
+        anzahl = einsortieren_modul.alle_abhaken(conn, liste)
+    flash(f"{anzahl} Einträge als einsortiert abgehakt.", "success")
+    return redirect(url_for("einsortier_liste", liste=liste,
+                            sort=request.form.get("sort") or None))
 
 
 # ---------------------------------------------------------------------------

@@ -125,6 +125,10 @@ def add_card(
     ``market_price`` (market price at export time) are optional structured
     fields from the CSV import; they are keyword-only so existing positional
     callers are unaffected.
+
+    Gibt die Nummer (``id``) der neuen Zeile zurück — immer wahr, wie früher
+    das ``True``. Daraus liest die Einsortier-Liste, welcher Platz vergeben
+    wurde.
     """
     # Validate item_type
     if item_type not in ITEM_TYPES:
@@ -150,7 +154,7 @@ def add_card(
                 (storage_code,),
             )
 
-        cursor.execute(
+        neue_zeile = cursor.execute(
             """
         INSERT INTO cards (name, set_code, language, condition, price, quantity, storage_code,
                            cardmarket_id, date_added, folder_id, collector_number,
@@ -182,6 +186,8 @@ def add_card(
             ),
         )
 
+        neue_id = neue_zeile.lastrowid
+
     message = f"✅ {'Karte' if item_type == 'card' else 'Display-Item'} '{name}' erfolgreich hinzugefügt"
     if storage_code:
         message += f" und auf '{storage_code}' abgelegt."
@@ -190,7 +196,7 @@ def add_card(
     else:
         message += "."
     print(message)
-    return True
+    return neue_id
 
 def find_card_by_identity(set_code, collector_number, language, foil, folder_id):
     """Return the id of an existing card with the same identity in the same
@@ -259,6 +265,9 @@ def add_or_increment_card(
     :func:`add_card` (which allocates a slot). Dedupe only applies when both
     ``set_code`` and ``collector_number`` are present; incomplete identities
     always create a new row to avoid merging unrelated entries.
+
+    Gibt die Nummer der Zeile zurück, in der die Karte jetzt steht — die
+    vorhandene beim Aufstocken, sonst die neue.
     """
     if set_code and collector_number:
         existing = find_card_by_identity(
@@ -276,7 +285,7 @@ def add_or_increment_card(
                 log_audit(existing, user, "update", "quantity", str(old_qty), str(new_qty), cursor)
                 conn.commit()
             print(f"➕ Menge von '{name}' erhöht: {old_qty} → {new_qty}.")
-            return True
+            return existing
 
     return add_card(
         name,

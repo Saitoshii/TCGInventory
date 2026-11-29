@@ -472,7 +472,6 @@ code { color: #ffb3c7; }
   background: rgba(13, 17, 23, 0.8);
   border: 1px solid var(--color-border);
 }
-.binder-fach--leer .binder-fach__platz { position: absolute; top: 6px; left: 6px; }
 .binder-fach__frei { font-size: var(--font-size-sm); }
 .binder-fach__neu { font-size: 0.72rem; padding: 0.1rem 0.5rem; }
 /* Von einem Lagerplatz-Link aus aufgerufen: dieses Fach aufleuchten lassen. */
@@ -640,4 +639,45 @@ a.storage-badge:hover { filter: brightness(1.2); text-decoration: underline; }
   object-fit: cover;
   border-radius: 3px;
   flex: none;
+}
+
+/* Ordner-Ansicht: Karten aus einer Einsortier-Liste */
+.binder-fach--neu {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary-soft);
+}
+.binder-fach__kopf { display: flex; align-items: center; gap: 6px; }
+.binder-fach--leer .binder-fach__kopf { position: absolute; top: 6px; left: 6px; }
+.binder-fach__neu-abzeichen {
+  padding: 0.05rem 0.45rem;
+  font-size: 0.72rem;
+  font-weight: var(--font-weight-bold);
+  border-radius: var(--radius-pill);
+  color: #fff;
+  background: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+.seiten-leiste a.hat-neue { border-color: var(--color-primary); box-shadow: inset 0 -3px 0 var(--color-primary); }
+
+/* ============================================================
+ * 12. Einsortier-Liste (einsortier_liste.html)
+ * ============================================================ */
+.einsortier-summe { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.einsortier-summe__warnung { color: #ffd76a; border-color: rgba(214, 165, 22, 0.5); }
+.einsortier-bild { width: 42px; aspect-ratio: 63 / 88; object-fit: cover; border-radius: 3px; cursor: zoom-in; }
+.einsortier-ziel__haupt { font-size: 1.05rem; font-weight: var(--font-weight-bold); white-space: nowrap; }
+.einsortier-gruppe td { background: var(--color-surface-2) !important; padding-top: var(--space-3); }
+.einsortier-zeile--erledigt td { opacity: 0.5; }
+.einsortier-zeile--erledigt strong { text-decoration: line-through; }
+
+@media print {
+  body { background: #fff !important; color: #000 !important; }
+  nav, .navbar, .no-print, .flash-meldung, .modal { display: none !important; }
+  .container-fluid { padding: 0 !important; }
+  .einsortier-liste, .einsortier-liste td, .einsortier-liste th { color: #000 !important; background: #fff !important; border-color: #999 !important; }
+  .einsortier-liste .text-muted, .einsortier-summe { color: #333 !important; }
+  .einsortier-bild { width: 28px; }
+  .einsortier-zeile .btn { color: #000 !important; border: 1px solid #000 !important; background: #fff !important; }
+  .chip, .badge { color: #000 !important; background: #fff !important; border: 1px solid #999 !important; }
+  .page-title { color: #000 !important; }
 }

@@ -55,7 +55,10 @@ def _karte(ordner, name, platz, menge=1, nummer="1", foil=False, bild="https://b
 def _faecher(html):
     """Die Fächer der Seite in Reihenfolge, je mit den Kartennamen darin."""
     raster = html.split('id="seite-raster"')[1].split("</div>\n    \n")[0]
-    faecher = re.findall(r'id="(O\d+-S\d+-P\d+)"(.*?)(?=<div class="binder-fach|\Z)', raster, re.S)
+    # Ein neues Fach beginnt mit class="binder-fach" oder "binder-fach …" —
+    # nicht mit Unterelementen wie binder-fach__kopf.
+    faecher = re.findall(r'id="(O\d+-S\d+-P\d+)"(.*?)(?=<div class="binder-fach[ "]|\Z)',
+                         raster, re.S)
     return [(code, re.findall(r'class="binder-karte__name"[^>]*>([^<]+)<', inhalt))
             for code, inhalt in faecher]
 

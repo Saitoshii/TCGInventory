@@ -257,6 +257,12 @@ derselben Karte bleiben getrennt. Der Set-Code wird dabei ohne Groß- und
 Kleinschreibung verglichen (`TRK` = `trk`), „kein Ordner" als `NULL` und als
 leerer Text gleich behandelt.
 
+## Wohin mit den Karten?
+
+Nach dem Übernehmen steht in der **Einsortier-Liste**, wohin jede Karte
+gehört — in der Reihenfolge der Datei, wahlweise nach Ordner und Seite, mit
+Abhaken. Siehe [WEB_INTERFACE.md](WEB_INTERFACE.md), „Einsortieren".
+
 ## Nichts doppelt einlesen
 
 Genau dieses Zusammenführen macht ein doppeltes Einlesen unsichtbar: die

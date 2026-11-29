@@ -42,6 +42,7 @@
               <li><a class="dropdown-item" href="{{ url_for('bulk_add_view') }}">Bulk-Import</a></li>
               <li><a class="dropdown-item" href="{{ url_for('upload_queue_view') }}">Upload-Queue{% if queue_count %} <span class="badge bg-secondary">{{ queue_count }}</span>{% endif %}</a></li>
               <li><a class="dropdown-item" href="{{ url_for('needs_review_view') }}">Needs-Review{% if needs_review_count %} <span class="badge bg-danger">{{ needs_review_count }}</span>{% endif %}</a></li>
+              <li><a class="dropdown-item" href="{{ url_for('einsortieren_uebersicht') }}">📦 Einsortieren{% if einsortieren_offen %} <span class="badge bg-primary">{{ einsortieren_offen }}</span>{% endif %}</a></li>
             </ul>
           </li>
           <li class="nav-item dropdown">

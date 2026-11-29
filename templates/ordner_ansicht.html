@@ -5,14 +5,14 @@
   Platz 9 unten rechts. Im Inventur-Modus wird Karte für Karte bestätigt oder
   berichtigt. Die Logik steht in ordneransicht.py.
 #}
-{% set basis = url_for('ordner_ansicht', folder_id=ordner.id) %}
+{% set basis = url_for('ordner_ansicht', neu=neu_liste or None, folder_id=ordner.id) %}
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <h2 class="page-title mb-0">📁 {{ ordner.name }} <small>· Nr. {{ '%02d'|format(ordner.id) }} · {{ anzahl }} Seiten</small></h2>
   <div class="d-flex gap-2 flex-wrap">
     {% if inventur %}
-    <a class="btn btn-outline-secondary" href="{{ url_for('ordner_ansicht', folder_id=ordner.id, seite=nummer) }}">Inventur-Modus beenden</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('ordner_ansicht', neu=neu_liste or None, folder_id=ordner.id, seite=nummer) }}">Inventur-Modus beenden</a>
     {% else %}
-    <a class="btn btn-primary" href="{{ url_for('ordner_ansicht', folder_id=ordner.id, seite=nummer, inventur=1) }}">📋 Inventur-Modus</a>
+    <a class="btn btn-primary" href="{{ url_for('ordner_ansicht', neu=neu_liste or None, folder_id=ordner.id, seite=nummer, inventur=1) }}">📋 Inventur-Modus</a>
     {% endif %}
     <a class="btn btn-outline-secondary" href="{{ url_for('list_folders_view') }}">Alle Ordner</a>
   </div>
@@ -20,24 +20,41 @@
 
 <div id="ordner-meldungen"></div>
 
+{# Aus einer Einsortier-Liste: deren Karten tragen hier „NEU". #}
+{% if neu_liste %}
+<div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div>📦 <strong>Einsortieren:</strong> {{ neu_titel }} – die neuen Karten sind mit <span class="badge bg-primary">NEU</span> markiert
+    {% if neue_seiten %}(Seite{{ 'n' if neue_seiten|length > 1 }} {{ neue_seiten_text }}){% else %}– in diesem Ordner ist nichts mehr offen{% endif %}.</div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('einsortier_liste', liste=neu_liste, sort='ordner') }}">Zur Liste</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('ordner_ansicht', folder_id=ordner.id, seite=nummer, inventur=1 if inventur else None) }}">Markierung aus</a>
+  </div>
+</div>
+{% endif %}
+
 <div class="binder">
   <div class="binder-haupt">
     {# Blättern #}
     <div class="binder-nav">
       {% if nummer > 1 %}
-      <a class="btn btn-outline-secondary" id="seite-zurueck" href="{{ url_for('ordner_ansicht', folder_id=ordner.id, seite=nummer - 1, inventur=1 if inventur else None) }}">← Seite {{ nummer - 1 }}</a>
+      <a class="btn btn-outline-secondary" id="seite-zurueck" href="{{ url_for('ordner_ansicht', neu=neu_liste or None, folder_id=ordner.id, seite=nummer - 1, inventur=1 if inventur else None) }}">← Seite {{ nummer - 1 }}</a>
       {% else %}<span></span>{% endif %}
       <span class="binder-nav__titel">Seite {{ nummer }} von {{ anzahl }}</span>
       {% if nummer < anzahl %}
-      <a class="btn btn-outline-secondary" id="seite-weiter" href="{{ url_for('ordner_ansicht', folder_id=ordner.id, seite=nummer + 1, inventur=1 if inventur else None) }}">Seite {{ nummer + 1 }} →</a>
+      <a class="btn btn-outline-secondary" id="seite-weiter" href="{{ url_for('ordner_ansicht', neu=neu_liste or None, folder_id=ordner.id, seite=nummer + 1, inventur=1 if inventur else None) }}">Seite {{ nummer + 1 }} →</a>
       {% else %}<span></span>{% endif %}
     </div>
 
     {# Die Seite: neun Fächer #}
     <div class="binder-seite{% if inventur %} binder-seite--inventur{% endif %}" id="seite-raster">
       {% for fach in faecher %}
-      <div class="binder-fach{% if not fach.karten %} binder-fach--leer{% endif %}" id="{{ fach.code }}">
-        <span class="binder-fach__platz" title="Platz {{ fach.platz }} – {{ fach.code }}">P{{ fach.platz }}</span>
+      {% set ns_neu = namespace(menge=0) %}
+      {% for k in fach.karten %}{% if k.id in neue %}{% set ns_neu.menge = ns_neu.menge + neue[k.id] %}{% endif %}{% endfor %}
+      <div class="binder-fach{% if not fach.karten %} binder-fach--leer{% endif %}{% if ns_neu.menge %} binder-fach--neu{% endif %}" id="{{ fach.code }}">
+        <div class="binder-fach__kopf">
+          <span class="binder-fach__platz" title="Platz {{ fach.platz }} – {{ fach.code }}">P{{ fach.platz }}</span>
+          {% if ns_neu.menge %}<span class="binder-fach__neu-abzeichen" title="Kommt aus der Einsortier-Liste hierher">NEU +{{ ns_neu.menge }}</span>{% endif %}
+        </div>
         {% for k in fach.karten %}
         <div class="binder-karte{% if k.foil %} binder-karte--foil{% endif %}{% if inventur and k.gezaehlt %} binder-karte--gezaehlt{% endif %}">
           <div class="binder-karte__rahmen">
@@ -92,7 +109,7 @@ Die Karte wird aus dem Bestand entfernt (im Änderungsprotokoll vermerkt). Tauch
 
     <div class="binder-nav binder-nav--unten mt-3">
       {% if nummer > 1 %}
-      <a class="btn btn-outline-secondary" href="{{ url_for('ordner_ansicht', folder_id=ordner.id, seite=nummer - 1, inventur=1 if inventur else None) }}">← Seite {{ nummer - 1 }}</a>
+      <a class="btn btn-outline-secondary" href="{{ url_for('ordner_ansicht', neu=neu_liste or None, folder_id=ordner.id, seite=nummer - 1, inventur=1 if inventur else None) }}">← Seite {{ nummer - 1 }}</a>
       {% else %}<span></span>{% endif %}
       {% if inventur %}
       <form method="post" action="{{ url_for('ordner_seite_geprueft', folder_id=ordner.id, nummer=nummer) }}">
@@ -100,7 +117,7 @@ Die Karte wird aus dem Bestand entfernt (im Änderungsprotokoll vermerkt). Tauch
       </form>
       {% endif %}
       {% if nummer < anzahl %}
-      <a class="btn btn-outline-secondary" href="{{ url_for('ordner_ansicht', folder_id=ordner.id, seite=nummer + 1, inventur=1 if inventur else None) }}">Seite {{ nummer + 1 }} →</a>
+      <a class="btn btn-outline-secondary" href="{{ url_for('ordner_ansicht', neu=neu_liste or None, folder_id=ordner.id, seite=nummer + 1, inventur=1 if inventur else None) }}">Seite {{ nummer + 1 }} →</a>
       {% else %}<span></span>{% endif %}
     </div>
   </div>
@@ -152,7 +169,7 @@ Die Mengen bleiben, wie sie sind. Nur der Fortschritt (geprüfte Seiten, gezähl
     <div class="ordner-treffer mb-3">
       {% for t in treffer %}
       {% if t.platz_teile %}
-      <a href="{{ url_for('ordner_ansicht', folder_id=ordner.id, seite=t.platz_teile[1], inventur=1 if inventur else None, q=suche) }}#{{ t.storage_code }}">
+      <a href="{{ url_for('ordner_ansicht', neu=neu_liste or None, folder_id=ordner.id, seite=t.platz_teile[1], inventur=1 if inventur else None, q=suche) }}#{{ t.storage_code }}">
         {{ t.name }}{% if t.foil %} ★{% endif %} <span class="text-muted">· Seite {{ t.platz_teile[1] }}, Platz {{ t.platz_teile[2] }}</span></a>
       {% else %}
       <span>{{ t.name }} <span class="text-muted">· ohne Platz</span></span>
@@ -165,8 +182,8 @@ Die Mengen bleiben, wie sie sind. Nur der Fortschritt (geprüfte Seiten, gezähl
 
     <div class="seiten-leiste" id="seiten-leiste">
       {% for s in seiten %}
-      <a href="{{ url_for('ordner_ansicht', folder_id=ordner.id, seite=s.seite, inventur=1 if inventur else None) }}"
-         class="{% if s.seite == nummer %}aktiv{% endif %}{% if inventur and s.geprueft %} geprueft{% endif %}"
+      <a href="{{ url_for('ordner_ansicht', neu=neu_liste or None, folder_id=ordner.id, seite=s.seite, inventur=1 if inventur else None) }}"
+         class="{% if s.seite == nummer %}aktiv{% endif %}{% if inventur and s.geprueft %} geprueft{% endif %}{% if s.seite in neue_seiten %} hat-neue{% endif %}"
          title="Seite {{ s.seite }}: {{ s.belegt }} von 9 Fächern belegt, {{ s.stueck }} Stück{% if s.geprueft_am %} · geprüft {{ s.geprueft_am[8:10] }}.{{ s.geprueft_am[5:7] }}.{% endif %}">
         <span class="seiten-leiste__nr">{{ s.seite }}{% if inventur and s.geprueft %} ✓{% endif %}</span>
         <span class="seiten-leiste__punkte" aria-hidden="true">

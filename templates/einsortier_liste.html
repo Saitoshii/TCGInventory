@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block content %}
+{#
+  Einsortier-Liste: je übernommener Karte das Ziel. Standard ist die
+  Reihenfolge der Datei — so, wie der gescannte Stapel auf dem Tisch liegt.
+#}
+{% set s = liste.summe %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+  <div>
+    <h2 class="page-title mb-1">Einsortieren</h2>
+    <div class="text-muted">{{ liste.titel }}</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap no-print">
+    <button type="button" class="btn btn-outline-secondary" onclick="window.print()">🖨️ Drucken</button>
+    {% if s.erledigt < s.eintraege %}
+    <form method="post" action="{{ url_for('einsortier_alle', liste=liste.id) }}"
+          data-frage="Alle {{ s.eintraege - s.erledigt }} offenen Einträge als einsortiert abhaken?"
+          onsubmit="return confirm(this.dataset.frage)">
+      <input type="hidden" name="sort" value="{{ sortierung if sortierung == 'ordner' else '' }}">
+      <button class="btn btn-outline-success" type="submit">Alles einsortiert ✓</button>
+    </form>
+    {% endif %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('einsortieren_uebersicht') }}">Alle Listen</a>
+  </div>
+</div>
+
+<div class="einsortier-summe mb-3">
+  <span><strong>{{ s.eintraege }}</strong> Einträge · <strong>{{ s.stueck }}</strong> Karten</span>
+  <span class="chip">🆕 {{ s.neu }} in neue Fächer</span>
+  <span class="chip">➕ {{ s.dazu }} zu vorhandenen</span>
+  {% if s.ohne_platz %}<span class="chip einsortier-summe__warnung">⚠️ {{ s.ohne_platz }} ohne Platz</span>{% endif %}
+  <span class="chip">✓ {{ s.erledigt }} einsortiert</span>
+</div>
+
+{% if s.ohne_platz %}
+<div class="alert alert-warning">
+  <strong>{{ s.ohne_platz }} {{ 'Karte hat' if s.ohne_platz == 1 else 'Karten haben' }} keinen Platz bekommen</strong>
+  – im Zielordner war kein Fach mehr frei, oder es war keiner gewählt. Beim Ordner die Seitenzahl erhöhen
+  und an der Karte Seite und Platz eintragen.
+</div>
+{% endif %}
+
+<div class="btn-group mb-3 no-print" role="group" aria-label="Reihenfolge">
+  <a class="btn btn-sm {{ 'btn-primary' if sortierung == 'scan' else 'btn-outline-secondary' }}"
+     href="{{ url_for('einsortier_liste', liste=liste.id) }}">Wie gescannt</a>
+  <a class="btn btn-sm {{ 'btn-primary' if sortierung == 'ordner' else 'btn-outline-secondary' }}"
+     href="{{ url_for('einsortier_liste', liste=liste.id, sort='ordner') }}">Nach Ordner &amp; Seite</a>
+</div>
+
+{% macro zeile(e) %}
+<tr id="eintrag-{{ e.id }}" class="einsortier-zeile{% if e.erledigt_am %} einsortier-zeile--erledigt{% endif %}">
+  <td class="text-muted small">{{ e.reihenfolge }}</td>
+  <td>
+    <form method="post" action="{{ url_for('einsortier_abhaken', eintrag_id=e.id) }}" class="einsortier-haken">
+      <input type="hidden" name="erledigt" value="{{ '0' if e.erledigt_am else '1' }}">
+      <input type="hidden" name="sort" value="{{ sortierung if sortierung == 'ordner' else '' }}">
+      <button type="submit" class="btn btn-sm {{ 'btn-success' if e.erledigt_am else 'btn-outline-secondary' }}"
+              title="{{ 'wieder öffnen' if e.erledigt_am else 'einsortiert' }}">{{ '✓' if e.erledigt_am else '☐' }}</button>
+    </form>
+  </td>
+  <td>{% if e.image_url %}<img src="{{ e.image_url }}" class="einsortier-bild clickable-image" data-img="{{ e.image_url }}" alt="" loading="lazy">{% endif %}</td>
+  <td>
+    <strong>{{ e.name }}</strong>{% if e.foil %} <span class="foil-star-inline" title="Foil">★</span>{% endif %}
+    <div class="small text-muted">{{ (e.set_code or '')|upper }}{% if e.collector_number %} #{{ e.collector_number }}{% endif %}{% if e.language %} · {{ e.language|upper }}{% endif %}{% if e.condition %} · {{ e.condition }}{% endif %}</div>
+  </td>
+  <td class="text-end"><strong>{{ e.menge }}×</strong></td>
+  <td class="einsortier-ziel">
+    {% if e.seite %}
+    <div class="einsortier-ziel__haupt">Seite {{ e.seite }} · Platz {{ e.platz }}</div>
+    <div class="small text-muted">Ordner {{ e.ordner or e.ordner_id }} · {{ e.storage_code }}</div>
+    {% elif e.location_hint %}
+    <div class="einsortier-ziel__haupt">{{ e.location_hint }}</div>
+    {% elif e.storage_code %}
+    <div class="einsortier-ziel__haupt">{{ e.storage_code }}</div>
+    {% else %}
+    <div class="text-warning"><strong>kein Platz</strong></div>
+    <a class="small no-print" href="{{ url_for('edit_card_view', card_id=e.card_id) }}">Platz eintragen</a>
+    {% endif %}
+  </td>
+  <td class="small">
+    {% if not e.neu %}
+    <span class="badge bg-info text-dark" title="Die Karte lag dort schon – das neue Exemplar kommt dazu">dazu, jetzt {{ e.bestand_danach }}</span>
+    {% elif e.storage_code %}
+    <span class="badge bg-primary">neues Fach</span>
+    {% endif %}
+  </td>
+  <td class="no-print">
+    {% if e.seite %}
+    <a class="btn btn-sm btn-outline-secondary" title="Im Ordner zeigen"
+       href="{{ url_for('ordner_ansicht', folder_id=e.ordner_id, seite=e.seite, neu=liste.id) }}#{{ e.storage_code }}">📖</a>
+    {% endif %}
+  </td>
+</tr>
+{% endmacro %}
+
+<div class="table-responsive">
+<table class="table table-sm align-middle einsortier-liste">
+  <thead>
+    <tr><th>#</th><th></th><th></th><th>Karte</th><th class="text-end">Menge</th><th>Wohin</th><th></th><th class="no-print"></th></tr>
+  </thead>
+  <tbody>
+  {% if sortierung == 'ordner' %}
+    {% for g in liste.gruppen %}
+    <tr class="einsortier-gruppe">
+      <td colspan="8">
+        {% if g.seite %}
+        📁 <strong>{{ g.ordner or ('Ordner ' ~ g.ordner_id) }}</strong> · Seite {{ g.seite }}
+        <a class="small ms-2 no-print" href="{{ url_for('ordner_ansicht', folder_id=g.ordner_id, seite=g.seite, neu=liste.id) }}">Seite ansehen →</a>
+        {% else %}
+        <strong>Ohne Platz im Ordner</strong>
+        {% endif %}
+      </td>
+    </tr>
+    {% for e in g.eintraege %}{{ zeile(e) }}{% endfor %}
+    {% endfor %}
+  {% else %}
+    {% for e in liste.eintraege %}{{ zeile(e) }}{% endfor %}
+  {% endif %}
+  </tbody>
+</table>
+</div>
+
+<!-- Bild groß -->
+<div class="modal fade" id="imgModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-dark">
+      <div class="modal-body p-0"><img id="modal-img" src="" class="img-fluid" alt="Kartenbild"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const modalImg = document.getElementById('modal-img');
+  const modalEl = document.getElementById('imgModal');
+  const modal = (typeof bootstrap !== 'undefined' && modalEl) ? new bootstrap.Modal(modalEl) : null;
+  document.addEventListener('click', function (e) {
+    if (e.target.classList.contains('clickable-image')) {
+      modalImg.src = e.target.getAttribute('data-img');
+      if (modal) modal.show();
+    }
+  });
+
+  // Abhaken ohne Neuladen; ohne Verbindung wird normal abgeschickt.
+  document.addEventListener('submit', async function (e) {
+    const form = e.target;
+    if (!form.classList.contains('einsortier-haken')) return;
+    e.preventDefault();
+    e.wirdGesendet = true;
+    const zeile = form.closest('tr');
+    try {
+      const antwort = await fetch(form.action, {
+        method: 'POST', body: new FormData(form), credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'fetch' },
+      });
+      const ziel = new URL(antwort.url, location.href);
+      if (!antwort.ok || ziel.pathname !== location.pathname) throw new Error('unerwartet');
+      const doc = new DOMParser().parseFromString(await antwort.text(), 'text/html');
+      const neu = doc.getElementById(zeile.id);
+      if (neu) zeile.replaceWith(neu);
+      const summe = document.querySelector('.einsortier-summe'), neueSumme = doc.querySelector('.einsortier-summe');
+      if (summe && neueSumme) summe.replaceWith(neueSumme);
+    } catch (fehler) {
+      form.submit();
+    }
+  });
+});
+</script>
+{% endblock %}

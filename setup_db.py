@@ -305,6 +305,48 @@ def initialize_database() -> None:
             "ON importe(fingerabdruck)"
         )
 
+        # Einsortier-Listen: wohin übernommene Karten gehören (einsortieren.py).
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS einsortier_listen (
+                id TEXT PRIMARY KEY,
+                titel TEXT NOT NULL,
+                art TEXT DEFAULT 'import',
+                angelegt_am TEXT NOT NULL,
+                benutzer TEXT
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS einsortieren (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                liste TEXT NOT NULL,
+                reihenfolge INTEGER NOT NULL,
+                card_id INTEGER,
+                name TEXT NOT NULL,
+                set_code TEXT,
+                collector_number TEXT,
+                language TEXT,
+                foil INTEGER DEFAULT 0,
+                condition TEXT,
+                item_type TEXT,
+                image_url TEXT,
+                storage_code TEXT,
+                location_hint TEXT,
+                ordner TEXT,
+                menge INTEGER NOT NULL,
+                bestand_danach INTEGER,
+                neu INTEGER NOT NULL DEFAULT 1,
+                angelegt_am TEXT NOT NULL,
+                erledigt_am TEXT
+            )
+            """
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_einsortieren_liste ON einsortieren(liste)"
+        )
+
         # Tabelle 6: Audit log for tracking changes
         cursor.execute(
             """
