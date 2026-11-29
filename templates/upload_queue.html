@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-<h2 class="page-title mb-4">Warteschlange <small>· {{ gesamt }}</small></h2>
+<h2 class="page-title mb-4">Warteschlange <small>· {{ gesamt }} {{ 'Eintrag' if gesamt == 1 else 'Einträge' }}{% if stueck != gesamt %} · {{ stueck }} Karten{% endif %}</small></h2>
+{% if stueck != gesamt %}
+<p class="text-muted small mt-n3 mb-3">Ein Eintrag ist eine Zeile der Datei; Zeilen mit Menge 2 oder mehr tragen mehrere Karten.</p>
+{% endif %}
 <form method="get" class="mb-3">
   <div class="input-group">
     <input class="form-control" type="text" name="q" placeholder="Name suchen" value="{{ search }}">
@@ -178,7 +181,7 @@
         {% if fragen %}data-frage="{{ fragen|join('\n\n') }}
 
 Trotzdem alle übernehmen?" onsubmit="return confirm(this.dataset.frage)"{% endif %}>
-    <button class="btn {{ 'btn-outline-primary' if (schon_da or doppelt) else 'btn-primary' }}" type="submit">Alle übernehmen ({{ gesamt }})</button>
+    <button class="btn {{ 'btn-outline-primary' if (schon_da or doppelt) else 'btn-primary' }}" type="submit">Alle übernehmen ({{ gesamt }} {{ 'Eintrag' if gesamt == 1 else 'Einträge' }}{% if stueck != gesamt %}, {{ stueck }} Karten{% endif %})</button>
   </form>
   <form method="post" action="{{ url_for('clear_upload_queue') }}"
         data-frage="Die ganze Warteschlange leeren? Die Einträge werden nicht übernommen."

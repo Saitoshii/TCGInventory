@@ -1295,7 +1295,11 @@ def _process_bulk_upload(form_data: dict, json_bytes: bytes | None,
             else ""
         )
         if added_any:
-            BULK_MESSAGE = "Karten zur Prüfung in die Warteschlange gelegt." + review_note
+            stueck = sum(int(e.get("quantity") or 1) for e in neu_warteschlange)
+            BULK_MESSAGE = (
+                f"{len(neu_warteschlange)} {'Eintrag' if len(neu_warteschlange) == 1 else 'Einträge'} "
+                f"mit {stueck} {'Karte' if stueck == 1 else 'Karten'} zur Prüfung in die "
+                "Warteschlange gelegt." + review_note)
         elif NEEDS_REVIEW:
             BULK_MESSAGE = "Keine Karte eindeutig aufgelöst." + review_note
         else:
@@ -2145,10 +2149,23 @@ def upload_queue_view():
     doppelt = sum(1 for a in abgleich.values() if a["doppelt"])
     neue = gesamt - sum(1 for a in abgleich.values()
                         if a["im_bestand"] is not None or a["doppelt"])
+    # Einträge sind Zeilen der Datei; eine Zeile kann mehrere Karten tragen
+    # („2× Horta"). Beides wird gezeigt — sonst wirkt eine Datei mit 28 Karten
+    # in 26 Zeilen, als fehlten zwei.
+    with WARTESCHLANGE_SPERRE:
+        stueck = sum(_menge_als_zahl(e.get("quantity")) for e in UPLOAD_QUEUE)
     return render_template("upload_queue.html", queue=enumerated_queue,
                            search=search, platzbedarf=_platzbedarf(),
                            abgleich=abgleich, schon_da=schon_da,
-                           doppelt=doppelt, neue=neue, gesamt=gesamt)
+                           doppelt=doppelt, neue=neue, gesamt=gesamt,
+                           stueck=stueck)
+
+
+def _menge_als_zahl(wert) -> int:
+    try:
+        return max(1, int(wert))
+    except (TypeError, ValueError):
+        return 1
 
 
 def _ordner_als_zahl(wert):

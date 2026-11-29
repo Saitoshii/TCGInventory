@@ -342,3 +342,15 @@ def test_foil_laesst_sich_auch_abwaehlen(lager, sofort):
     _klient().post("/cards/upload_queue/foil/1",
                    data={"uid": data["uid"], "foil": ["0", "1"]})
     assert data["foil"] is True
+
+
+def test_warteschlange_zaehlt_eintraege_und_karten(lager, sofort):
+    """Eine Datei mit 28 Karten in 26 Zeilen wirkte, als fehlten zwei: die
+    Warteschlange zeigte nur die Zahl der Zeilen."""
+    _, ordner = lager
+    _lade_hoch(ordner)                     # 3 Zeilen: 2× Spock, 1× Data, 3× Worf
+    assert web.BULK_MESSAGE.startswith(
+        "3 Einträge mit 6 Karten zur Prüfung in die Warteschlange gelegt.")
+    html = _klient().get("/cards/upload_queue").get_data(as_text=True)
+    assert "Warteschlange <small>· 3 Einträge · 6 Karten</small>" in html
+    assert "Alle übernehmen (3 Einträge, 6 Karten)" in html
