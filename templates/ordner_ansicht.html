@@ -199,7 +199,13 @@ Die Mengen bleiben, wie sie sind. Nur der Fortschritt (geprüfte Seiten, gezähl
 {% if ohne_platz %}
 <section class="mt-4">
   <h3 class="h6">Ohne Platz in diesem Ordner <span class="badge bg-secondary">{{ ohne_platz|length }}</span></h3>
-  <p class="text-muted small">Diese Karten gehören zum Ordner, haben aber keinen Platz. Beim Bearbeiten Seite und Platz eintragen.</p>
+  <p class="text-muted small">Diese Karten gehören zum Ordner, haben aber keinen Platz – meist, weil der
+    Ordner beim Import voll war.
+    „Plätze vergeben“ gibt ihnen die nächsten freien Fächer; fehlen Fächer, zuerst beim Ordner Seiten hinzufügen.</p>
+  <form method="post" action="{{ url_for('ordner_plaetze_vergeben', folder_id=ordner.id) }}" class="mb-2">
+    <button class="btn btn-sm btn-warning" type="submit">Plätze vergeben ({{ ohne_platz|length }})</button>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('edit_folder_view', folder_id=ordner.id) }}">Seiten hinzufügen</a>
+  </form>
   <ul class="small">
     {% for k in ohne_platz %}
     <li>{{ k.name }}{% if k.foil %} ★{% endif %} · {{ (k.set_code or '—')|upper }}{% if k.collector_number %} #{{ k.collector_number }}{% endif %} · Menge {{ k.quantity }}

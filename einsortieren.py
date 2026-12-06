@@ -93,6 +93,45 @@ def vermerken(conn: sqlite3.Connection, liste: str, card_id: int, menge: int,
     return dict(karte)
 
 
+def plaetze_nachtragen(conn: sqlite3.Connection, vergeben: List, titel: str,
+                       benutzer: str = "") -> Optional[str]:
+    """Nachträglich vergebene Plätze in die Einsortier-Listen eintragen.
+
+    Steht die Karte schon offen und ohne Platz in einer Liste (etwa aus dem
+    Import, bei dem der Ordner voll war), bekommt dieser Eintrag den Platz.
+    Für alle übrigen entsteht eine neue Liste mit ``titel``.
+
+    Gibt die Liste zurück, in der jetzt alles steht — die neue, oder die eine
+    vorhandene, wenn alle Karten dort standen; sonst ``None``.
+    """
+    ohne_eintrag: List[int] = []
+    listen = set()
+    for card_id, code in vergeben:
+        zeilen = conn.execute(
+            "SELECT id, liste FROM einsortieren WHERE card_id = ? "
+            "AND erledigt_am IS NULL AND COALESCE(storage_code, '') = ''",
+            (card_id,)).fetchall()
+        if not zeilen:
+            ohne_eintrag.append(card_id)
+            continue
+        ordner = conn.execute(
+            "SELECT f.name FROM cards c LEFT JOIN folders f ON f.id = c.folder_id "
+            "WHERE c.id = ?", (card_id,)).fetchone()
+        for eintrag_id, liste in zeilen:
+            conn.execute("UPDATE einsortieren SET storage_code = ?, ordner = ?, neu = 1 "
+                         "WHERE id = ?", (code, ordner[0] if ordner else None, eintrag_id))
+            listen.add(liste)
+    conn.commit()
+    if ohne_eintrag:
+        neue = neue_liste(conn, titel, benutzer)
+        for card_id in ohne_eintrag:
+            menge = conn.execute("SELECT quantity FROM cards WHERE id = ?",
+                                 (card_id,)).fetchone()
+            vermerken(conn, neue, card_id, menge[0] if menge else 1, True)
+        return neue
+    return listen.pop() if len(listen) == 1 else None
+
+
 def ziel_text(storage_code: Optional[str], location_hint: Optional[str] = None,
               ordner: Optional[str] = None) -> str:
     """„Ordner „Star Trek", Seite 3, Platz 4" — oder der Standort, oder ``""``."""

@@ -681,3 +681,6 @@ a.storage-badge:hover { filter: brightness(1.2); text-decoration: underline; }
   .chip, .badge { color: #000 !important; background: #fff !important; border: 1px solid #999 !important; }
   .page-title { color: #000 !important; }
 }
+
+/* Ordnerliste: Karten ohne Platz */
+.folder-count-pill--warnung { color: #ffd76a; border-color: rgba(214, 165, 22, 0.55); }

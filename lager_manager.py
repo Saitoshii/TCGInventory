@@ -24,6 +24,8 @@ __all__ = [
     "reconcile_slot_occupancy",
     "get_next_free_slot",
     "freie_plaetze",
+    "ohne_platz",
+    "plaetze_vergeben",
     "add_folder",
     "edit_folder",
     "rename_folder",
@@ -378,6 +380,53 @@ def freie_plaetze(prefix: str) -> list[str]:
             "                 WHERE COALESCE(storage_code, '') <> '')",
             (f"{prefix}%",))]
     return [c for c in codes if platz_gibt_es_im_ordner(c)]
+
+def ohne_platz(ordner_id: int) -> list[tuple[int, str]]:
+    """Einzelkarten dieses Ordners ohne Lagerplatz — in der Reihenfolge der Anlage."""
+    with sqlite3.connect(DB_FILE) as conn:
+        return conn.execute(
+            "SELECT id, name FROM cards WHERE folder_id = ? "
+            "AND COALESCE(item_type, 'card') = 'card' "
+            "AND COALESCE(storage_code, '') = '' AND quantity > 0 ORDER BY id",
+            (int(ordner_id),)).fetchall()
+
+
+def plaetze_vergeben(ordner_id: int, user: str = "system") -> list[tuple[int, str]]:
+    """Karten dieses Ordners ohne Platz bekommen die nächsten freien Plätze.
+
+    Der Fall aus dem Betrieb: beim Import war der Ordner voll, die letzten
+    Karten kamen ohne Platz in den Bestand. Danach Seiten hinzuzufügen legte
+    nur neue, freie Plätze an — die Karten blieben ohne Platz.
+
+    Vergeben wird wie beim Import: in der Reihenfolge, in der die Karten
+    angelegt wurden (also wie gescannt), auf die nächsten freien Plätze in
+    Ordner-Reihenfolge. Reicht der Platz nicht, bleiben die übrigen ohne
+    Platz. Jede Vergabe steht im Änderungsprotokoll.
+
+    Gibt ``[(Kartennummer, Platz), …]`` zurück.
+    """
+    from TCGInventory.sortierung import platz
+
+    karten = ohne_platz(ordner_id)
+    if not karten:
+        return []
+    frei = sorted(freie_plaetze(f"O{int(ordner_id):02d}-"), key=platz)
+    vergeben: list[tuple[int, str]] = []
+    with sqlite3.connect(DB_FILE) as conn:
+        cursor = conn.cursor()
+        for (card_id, _name), code in zip(karten, frei):
+            cursor.execute(
+                "UPDATE cards SET storage_code = ? WHERE id = ? "
+                "AND COALESCE(storage_code, '') = ''", (code, card_id))
+            if not cursor.rowcount:
+                continue
+            cursor.execute("UPDATE storage_slots SET is_occupied = 1 WHERE code = ?",
+                           (code,))
+            log_audit(card_id, user, "update", "storage_code", "", code, cursor)
+            vergeben.append((card_id, code))
+        conn.commit()
+    return vergeben
+
 
 # 🔍 Funktion: Alle Karten anzeigen
 def list_all_cards():

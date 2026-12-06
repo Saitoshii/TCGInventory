@@ -29,9 +29,18 @@
   {% if b.fehlen %}
   <strong>{{ b.fehlen }} {{ 'Eintrag bekäme' if b.fehlen == 1 else 'Einträge bekämen' }} keinen Lagerplatz.</strong>
   {% if b.ordner_id %}
-  Es fehlen {{ b.seiten }} {{ 'Seite' if b.seiten == 1 else 'Seiten' }} —
-  <a href="{{ url_for('edit_folder_view', folder_id=b.ordner_id) }}">Ordner bearbeiten</a>
-  und die Seitenzahl erhöhen, oder einen Teil in einen anderen Ordner legen.
+  Es fehlen {{ b.seiten }} {{ 'Seite' if b.seiten == 1 else 'Seiten' }}.
+  <form method="post" action="{{ url_for('ordner_seiten_ergaenzen', folder_id=b.ordner_id) }}" class="d-inline"
+        data-frage="{{ b.seiten }} {{ 'Seite' if b.seiten == 1 else 'Seiten' }} zum Ordner „{{ b.name }}“ hinzufügen?
+
+Bitte vorher prüfen, ob im Ordner wirklich so viele Hüllen da sind."
+        onsubmit="return confirm(this.dataset.frage)">
+    <input type="hidden" name="seiten" value="{{ b.seiten }}">
+    <input type="hidden" name="zurueck" value="warteschlange">
+    <button class="btn btn-sm btn-warning" type="submit">{{ b.seiten }} {{ 'Seite' if b.seiten == 1 else 'Seiten' }} hinzufügen</button>
+  </form>
+  – oder <a href="{{ url_for('edit_folder_view', folder_id=b.ordner_id) }}">Ordner bearbeiten</a>,
+  oder einen Teil in einen anderen Ordner legen.
   {% else %}
   Den Zielordner an der einzelnen Karte über „Bearbeiten" setzen, oder die
   Warteschlange leeren und mit gewähltem Ordner neu hochladen.

@@ -2006,12 +2006,22 @@ def list_folders_view():
             # brächte S10 vor S2, Kleinbuchstaben hinter Z und Karten ohne
             # Platz nach ganz oben. Siehe sortierung.py.
             folder_cards[fid] = sorted(c.fetchall(), key=schluessel)
+        # Einzelkarten ohne Platz je Ordner — dafür gibt es „Plätze vergeben".
+        try:
+            ohne_platz = dict(c.execute(
+                "SELECT folder_id, COUNT(*) FROM cards "
+                "WHERE COALESCE(item_type, 'card') = 'card' "
+                "AND COALESCE(storage_code, '') = '' AND quantity > 0 "
+                "AND folder_id IS NOT NULL GROUP BY folder_id").fetchall())
+        except sqlite3.OperationalError:
+            ohne_platz = {}                  # sehr alte Datenbank ohne Artikelart
     return render_template(
         "folders.html",
         folders=folders,
         folder_cards=folder_cards,
         sort=sort,
         search=search,
+        ohne_platz=ohne_platz,
     )
 
 
@@ -2045,6 +2055,13 @@ def edit_folder_view(folder_id: int):
         new_id = int(new_id_val) if new_id_val and new_id_val.isdigit() else None
         if edit_folder(folder_id, request.form["name"], pages, new_id):
             flash("Ordner gespeichert.")
+            # Mehr Seiten: Karten, die beim Import keinen Platz bekamen, bekommen
+            # jetzt die neuen. Früher legte das nur freie Plätze an, und die
+            # Karten blieben ohne Platz.
+            if pages > (folder[2] or 0):
+                liste = _plaetze_vergeben_und_melden(new_id or folder_id)
+                if liste:
+                    return redirect(url_for("einsortier_liste", liste=liste))
         else:
             flash("Nicht gespeichert: die Ordner-Nummer ist schon vergeben.", "error")
         return redirect(url_for("list_folders_view"))
@@ -2054,6 +2071,83 @@ def edit_folder_view(folder_id: int):
             "WHERE folder_id = ?", (folder_id,)).fetchone()
     return render_template("folder_form.html", folder=folder,
                            karten={"zeilen": zeilen, "stueck": stueck})
+
+
+def _plaetze_vergeben_und_melden(ordner_id: int):
+    """Freie Plätze an die Karten des Ordners ohne Platz vergeben und melden.
+
+    Gibt die Einsortier-Liste zurück, in der die neuen Plätze stehen (oder
+    ``None``, wenn nichts vergeben wurde).
+    """
+    benutzer = session.get("user", "system")
+    vergeben = lager_manager.plaetze_vergeben(ordner_id, benutzer)
+    offen = len(lager_manager.ohne_platz(ordner_id))
+    if not vergeben:
+        if offen:
+            flash(f"{offen} {'Karte hat' if offen == 1 else 'Karten haben'} keinen "
+                  f"Platz, und im Ordner ist kein Fach mehr frei. Es fehlen "
+                  f"{-(-offen // PLAETZE_JE_SEITE)} Seite(n).", "warning")
+        return None
+    with sqlite3.connect(DB_FILE) as conn:
+        zeile = conn.execute("SELECT name FROM folders WHERE id = ?",
+                             (ordner_id,)).fetchone()
+        name = zeile[0] if zeile else str(ordner_id)
+        jetzt = datetime.now()
+        liste = einsortieren_modul.plaetze_nachtragen(
+            conn, vergeben,
+            f"Plätze vergeben: Ordner „{name}“, {jetzt:%d.%m.%Y}, {jetzt:%H:%M} Uhr "
+            f"({len(vergeben)} Karten)", benutzer)
+    meldung = (f"{len(vergeben)} {'Karte ohne Platz hat' if len(vergeben) == 1 else 'Karten ohne Platz haben'} "
+               f"jetzt einen Platz bekommen ({vergeben[0][1]}"
+               f"{' bis ' + vergeben[-1][1] if len(vergeben) > 1 else ''}). "
+               "Die Einsortier-Liste zeigt, wohin.")
+    if offen:
+        meldung += (f" {offen} {'hat' if offen == 1 else 'haben'} noch keinen – dafür "
+                    f"fehlen {-(-offen // PLAETZE_JE_SEITE)} Seite(n).")
+    flash(meldung, "warning" if offen else "success")
+    return liste
+
+
+@app.route("/folders/<int:folder_id>/plaetze-vergeben", methods=["POST"])
+@login_required
+def ordner_plaetze_vergeben(folder_id: int):
+    """Karten dieses Ordners ohne Platz bekommen die freien Plätze."""
+    liste = _plaetze_vergeben_und_melden(folder_id)
+    if liste:
+        return redirect(url_for("einsortier_liste", liste=liste))
+    ziel = lokaler_pfad(request.referrer) or url_for("list_folders_view")
+    return redirect(ziel)
+
+
+@app.route("/folders/<int:folder_id>/seiten-ergaenzen", methods=["POST"])
+@login_required
+def ordner_seiten_ergaenzen(folder_id: int):
+    """Dem Ordner Seiten hinzufügen — aus der Warteschlange oder der Einsortier-Liste.
+
+    ``zurueck=warteschlange``: die Seiten sind für die Karten in der
+    Warteschlange; vergeben werden sie beim Übernehmen.
+    Sonst bekommen die Karten des Ordners ohne Platz die neuen Plätze sofort.
+    """
+    try:
+        seiten = int(request.form.get("seiten", 0))
+    except (TypeError, ValueError):
+        seiten = 0
+    with sqlite3.connect(DB_FILE) as conn:
+        zeile = conn.execute("SELECT name, pages FROM folders WHERE id = ?",
+                             (folder_id,)).fetchone()
+    if not zeile or not 1 <= seiten <= 100:
+        flash("Seiten konnten nicht hinzugefügt werden.", "error")
+        return redirect(lokaler_pfad(request.referrer) or url_for("list_folders_view"))
+    vorher = zeile[1] or 0
+    edit_folder(folder_id, zeile[0], vorher + seiten)
+    flash(f"Ordner „{zeile[0]}“: {seiten} {'Seite' if seiten == 1 else 'Seiten'} "
+          f"hinzugefügt (jetzt {vorher + seiten}).", "success")
+    if request.form.get("zurueck") == "warteschlange":
+        return redirect(url_for("upload_queue_view"))
+    liste = _plaetze_vergeben_und_melden(folder_id)
+    if liste:
+        return redirect(url_for("einsortier_liste", liste=liste))
+    return redirect(lokaler_pfad(request.referrer) or url_for("list_folders_view"))
 
 
 @app.route("/storage/add", methods=["GET", "POST"])
@@ -2314,8 +2408,8 @@ def _melde_fehlende_plaetze(karten_id: int) -> None:
             f"Achtung: {zeilen} {'Eintrag' if zeilen == 1 else 'Einträge'} mit "
             f"{stueck} Karte{'n' if stueck != 1 else ''} ohne Lagerplatz übernommen – im "
             "Zielordner war kein Platz mehr frei, oder es war keiner gewählt. "
-            "In der Kartenliste stehen sie mit „Kein Lagerort\"; der Platz "
-            "lässt sich an der Karte nachtragen.", "warning")
+            "Beim Ordner Seiten hinzufügen – dann bekommen sie die neuen Plätze "
+            "von selbst (oder unter Ordner „Plätze vergeben“).", "warning")
 
 
 @app.route("/cards/upload_queue/foil/<int:index>", methods=["POST"])
@@ -2580,7 +2674,34 @@ def einsortier_liste(liste: str):
         flash("Diese Einsortier-Liste gibt es nicht.", "error")
         return redirect(url_for("einsortieren_uebersicht"))
     return render_template("einsortier_liste.html", liste=daten,
-                           sortierung=sortierung)
+                           sortierung=sortierung,
+                           ohne_platz_ordner=_ohne_platz_ordner(daten))
+
+
+def _ohne_platz_ordner(daten: dict) -> list:
+    """Ordner, in denen Karten dieser Liste noch keinen Platz haben.
+
+    Je Ordner: wie viele, wie viele Fächer frei sind und wie viele Seiten
+    fehlen — für die Knöpfe „Plätze vergeben" bzw. „Seiten hinzufügen".
+    """
+    ids = [e["card_id"] for e in daten["eintraege"]
+           if not e["storage_code"] and e["item_type"] == "card" and e["card_id"]]
+    if not ids:
+        return []
+    with sqlite3.connect(DB_FILE) as conn:
+        zeilen = conn.execute(
+            f"SELECT c.folder_id, f.name, COUNT(*) FROM cards c "
+            f"JOIN folders f ON f.id = c.folder_id "
+            f"WHERE c.id IN ({','.join('?' * len(ids))}) "
+            f"AND COALESCE(c.storage_code, '') = '' GROUP BY c.folder_id, f.name",
+            ids).fetchall()
+    ergebnis = []
+    for ordner_id, name, anzahl in zeilen:
+        frei = len(lager_manager.freie_plaetze(f"O{int(ordner_id):02d}-"))
+        fehlen = max(0, anzahl - frei)
+        ergebnis.append({"ordner_id": ordner_id, "name": name, "anzahl": anzahl,
+                         "frei": frei, "seiten": -(-fehlen // PLAETZE_JE_SEITE)})
+    return ergebnis
 
 
 @app.route("/einsortieren/eintrag/<int:eintrag_id>", methods=["POST"])

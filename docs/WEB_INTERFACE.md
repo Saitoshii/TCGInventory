@@ -92,7 +92,15 @@ und die Warteschlange zeigt, was schon im Bestand liegt („Nur neue übernehmen
 
 ## Managing folders
 
-Folders correspond to sets or binders. The **Folders** page lists all folders and the cards stored inside each one. When clicking **Add Folder** you can enter a name and the number of pages of the binder. Each page provides nine storage slots. Cards can then be assigned to a folder and stored on a specific page and slot when adding or editing them. Existing folders can be edited using the **Edit** link next to each entry to change the name or page count. Increasing the number of pages automatically adds more storage slots. Folders can be removed from within the edit view using the **Ordner löschen** button; the confirmation names how many cards leave the inventory with it.
+Folders correspond to sets or binders. The **Folders** page lists all folders and the cards stored inside each one. When clicking **Add Folder** you can enter a name and the number of pages of the binder. Each page provides nine storage slots. Cards can then be assigned to a folder and stored on a specific page and slot when adding or editing them. Existing folders can be edited using the **Edit** link next to each entry to change the name or page count. Increasing the number of pages automatically adds more storage slots. **Karten ohne Platz.** War ein Ordner beim Import zu klein, kommen die
+überzähligen Karten ohne Platz in den Bestand. Werden danach beim Ordner
+**Seiten hinzugefügt**, bekommen diese Karten die neuen Plätze sofort (in der
+Reihenfolge, in der sie gescannt wurden), und die Einsortier-Liste zeigt, wohin.
+Sind die Seiten schon da, vergibt **„Plätze vergeben“** (Ordnerliste, Ordner-
+Ansicht, Einsortier-Liste) die freien Fächer. Besser noch vorher: die
+Warteschlange bietet „N Seiten hinzufügen“ an, wenn der Platz nicht reicht.
+
+Folders can be removed from within the edit view using the **Ordner löschen** button; the confirmation names how many cards leave the inventory with it.
 The folder ID can also be changed in the edit view if needed. Newly created folders automatically receive the lowest free ID so the numbering stays compact.
 
 The overview also offers a small form to filter the listed cards by name, number or storage code and to sort them by name, number or storage.

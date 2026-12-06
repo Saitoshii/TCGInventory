@@ -35,8 +35,26 @@
 {% if s.ohne_platz %}
 <div class="alert alert-warning">
   <strong>{{ s.ohne_platz }} {{ 'Karte hat' if s.ohne_platz == 1 else 'Karten haben' }} keinen Platz bekommen</strong>
-  – im Zielordner war kein Fach mehr frei, oder es war keiner gewählt. Beim Ordner die Seitenzahl erhöhen
-  und an der Karte Seite und Platz eintragen.
+  – im Zielordner war kein Fach mehr frei, oder es war keiner gewählt.
+  {% for o in ohne_platz_ordner %}
+  <div class="d-flex align-items-center gap-2 flex-wrap mt-2 no-print">
+    <span>Ordner „{{ o.name }}“: {{ o.anzahl }} ohne Platz, {{ o.frei }} {{ 'Fach' if o.frei == 1 else 'Fächer' }} frei.</span>
+    {% if o.seiten %}
+    <form method="post" action="{{ url_for('ordner_seiten_ergaenzen', folder_id=o.ordner_id) }}"
+          data-frage="{{ o.seiten }} {{ 'Seite' if o.seiten == 1 else 'Seiten' }} zum Ordner „{{ o.name }}“ hinzufügen und die Plätze vergeben?
+
+Bitte vorher prüfen, ob im Ordner wirklich so viele Hüllen da sind."
+          onsubmit="return confirm(this.dataset.frage)">
+      <input type="hidden" name="seiten" value="{{ o.seiten }}">
+      <button class="btn btn-sm btn-warning" type="submit">{{ o.seiten }} {{ 'Seite' if o.seiten == 1 else 'Seiten' }} hinzufügen und Plätze vergeben</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('ordner_plaetze_vergeben', folder_id=o.ordner_id) }}">
+      <button class="btn btn-sm btn-warning" type="submit">Plätze vergeben</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
 </div>
 {% endif %}
 

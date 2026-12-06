@@ -40,11 +40,21 @@
         <span class="folder-count-pill">🃏 {{ cards_in|length }} Karten</span>
         <span class="folder-count-pill">Σ {{ ns.qty }} Stück</span>
         <span class="folder-count-pill">{{ f[2] }} Seiten</span>
+        {% if ohne_platz.get(f[0]) %}
+        <span class="folder-count-pill folder-count-pill--warnung" title="Diese Karten haben keinen Lagerplatz">⚠️ {{ ohne_platz[f[0]] }} ohne Platz</span>
+        {% endif %}
       </div>
       <span class="folder-panel__spacer"></span>
       <a href="{{ url_for('ordner_ansicht', folder_id=f[0]) }}" class="btn btn-sm btn-primary">📖 Ansehen</a>
       <a href="{{ url_for('ordner_ansicht', folder_id=f[0], inventur=1) }}" class="btn btn-sm btn-outline-primary">📋 Inventur</a>
       <a href="{{ url_for('export_cards', folder=f[0]) }}" class="btn btn-sm btn-outline-secondary">Export CSV</a>
+      {% if ohne_platz.get(f[0]) %}
+      <form method="post" action="{{ url_for('ordner_plaetze_vergeben', folder_id=f[0]) }}" class="d-inline"
+            data-frage="{{ ohne_platz[f[0]] }} Karte(n) ohne Platz bekommen die nächsten freien Fächer in „{{ f[1] }}“. Danach zeigt die Einsortier-Liste, wohin sie gehören."
+            onsubmit="return confirm(this.dataset.frage)">
+        <button class="btn btn-sm btn-warning" type="submit">Plätze vergeben</button>
+      </form>
+      {% endif %}
       <a href="{{ url_for('edit_folder_view', folder_id=f[0]) }}" class="btn btn-sm btn-outline-primary">Bearbeiten</a>
       <button class="btn btn-sm btn-outline-secondary folder-toggle" data-target="folder-{{ f[0] }}">Ausblenden</button>
     </div>
