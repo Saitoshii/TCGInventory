@@ -12,8 +12,8 @@ und **zwei** Zugänge dazu:
 Beide Wege rufen dieselben Funktionen auf. Es gibt keine zweite Logik.
 
 Diese Datei ist bewusst unabhängig von der jeweiligen Anwendung gehalten: sie
-kennt weder Karten noch Buchungen. Eine fast gleiche Fassung liegt im
-Repository der Buchhaltung; wer hier etwas ändert, prüft dort mit.
+kennt weder Karten noch Buchungen. Dieselbe Datei liegt in der Buchhaltung
+(``buchhaltung/ki_kern.py``); wer hier etwas ändert, prüft dort mit.
 
 Sicherheit
 ----------
