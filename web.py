@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import os
 import sqlite3
 import re
@@ -80,6 +81,8 @@ from TCGInventory import build_card_db
 from TCGInventory import cardmarket_katalog
 from TCGInventory import card_scanner
 from TCGInventory.api_v1 import api_v1
+from TCGInventory.ki_api import ki_api
+from TCGInventory import ki_kern
 from pathlib import Path
 from urllib.parse import urlsplit
 from werkzeug.utils import secure_filename
@@ -93,6 +96,10 @@ app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024
 # Lese-API für die Buchhaltungssoftware. Ohne gesetztes TCG_API_TOKEN
 # antworten die Endpunkte mit 503 – die Schnittstelle ist dann abgeschaltet.
 app.register_blueprint(api_v1)
+
+# KI-Schnittstelle für eine lokale KI im Heimnetz (docs/KI_API.md). Eigener
+# Schlüssel, standardmäßig aus; eingeschaltet wird unter System → KI-Zugang.
+app.register_blueprint(ki_api)
 
 # Queue for cards uploaded via the bulk add feature
 UPLOAD_QUEUE: list[dict] = []
@@ -1688,6 +1695,80 @@ def backup_status_view():
     ist — ein still ausgefallenes Backup fällt sonst niemandem auf.
     """
     return render_template("backup_status.html", status=backup_status.lies_status())
+
+
+def _ki_formular_gueltig() -> bool:
+    """Eigenes Formular-Token der Seite „KI-Zugang“.
+
+    Wer hier etwas einschaltet oder einen Schlüssel erzeugt, öffnet einen
+    Zugang zum Geschäft. Eine fremde Webseite soll das nicht über den
+    angemeldeten Browser auslösen können.
+    """
+    erwartet = session.get("ki_formular", "")
+    gegeben = request.form.get("ki_formular", "")
+    return bool(erwartet) and hmac.compare_digest(erwartet, gegeben)
+
+
+@app.route("/system/ki-zugang", methods=["GET", "POST"])
+@login_required
+def ki_zugang_view():
+    """KI-Zugang ein- und ausschalten, Schlüssel erzeugen und widerrufen.
+
+    Ein neuer Schlüssel wird genau einmal angezeigt — in der Antwort auf das
+    Erzeugen, nicht über eine Weiterleitung, damit er nicht im Sitzungs-Cookie
+    landet.
+    """
+    if "ki_formular" not in session:
+        session["ki_formular"] = uuid.uuid4().hex
+    neuer_schluessel = None
+    benutzer = session.get("user") or ""
+    with sqlite3.connect(DB_FILE) as conn:
+        if request.method == "POST":
+            if not _ki_formular_gueltig():
+                flash("Das Formular war abgelaufen. Bitte noch einmal versuchen.",
+                      "warning")
+                return redirect(url_for("ki_zugang_view"))
+            aktion = request.form.get("aktion", "")
+            if aktion == "einschalten":
+                ki_kern.setze_einstellung(conn, "aktiv", "1")
+                flash("KI-Zugang ist eingeschaltet.", "success")
+            elif aktion == "ausschalten":
+                ki_kern.setze_einstellung(conn, "aktiv", "0")
+                flash("KI-Zugang ist ausgeschaltet. Keine KI kann mehr lesen.",
+                      "success")
+            elif aktion == "kaeufernamen":
+                an = request.form.get("wert") == "1"
+                ki_kern.setze_einstellung(conn, "kaeufernamen", "1" if an else "0")
+                flash("Käufernamen werden der KI jetzt gezeigt." if an else
+                      "Käufernamen werden der KI nicht mehr gezeigt.", "success")
+            elif aktion == "erzeugen":
+                _, neuer_schluessel = ki_kern.erzeuge_schluessel(
+                    conn, request.form.get("name", ""), ("lesen",), benutzer)
+            elif aktion == "widerrufen":
+                try:
+                    schluessel_id = int(request.form.get("id", "0"))
+                except ValueError:
+                    schluessel_id = 0
+                if ki_kern.widerrufe(conn, schluessel_id, benutzer):
+                    flash("Schlüssel widerrufen. Er funktioniert ab sofort nicht mehr.",
+                          "success")
+            if neuer_schluessel is None:
+                return redirect(url_for("ki_zugang_view"))
+        daten = {
+            "aktiv": ki_kern.ist_aktiv(conn),
+            "kaeufernamen": ki_kern.einstellung(conn, "kaeufernamen") == "1",
+            "schluessel": ki_kern.schluessel_liste(conn),
+            "zugriffe": ki_kern.letzte_zugriffe(conn, 30),
+        }
+    from TCGInventory.ki_werkzeuge import register as ki_register
+    basis = request.url_root.rstrip("/") + "/api/ki"
+    antwort = render_template(
+        "ki_zugang.html", neuer_schluessel=neuer_schluessel, basis=basis,
+        werkzeuge=ki_register.alle(), formular=session["ki_formular"], **daten)
+    if neuer_schluessel:
+        # Die Seite mit dem Schlüssel soll in keinem Zwischenspeicher landen.
+        return antwort, 200, {"Cache-Control": "no-store"}
+    return antwort
 
 
 @app.route("/system/bestand-pruefen")

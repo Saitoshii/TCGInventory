@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 class="page-title mb-3">KI-Zugang</h2>
+
+<p class="text-muted" style="max-width: 760px;">
+  Hier erlaubst du einer KI, die bei dir zu Hause läuft (zum Beispiel Open WebUI
+  oder LM Studio auf eurem KI-Rechner), im Inventar <strong>nachzulesen</strong>:
+  Bestand, Ordner, Bestellungen, Verkäufe. Die KI kann nichts ändern.
+  Adressen und E-Mails sieht sie nie. Nur im Heimnetz benutzen – keine
+  Portfreigabe im Router.
+</p>
+
+{% if neuer_schluessel %}
+<div class="alert alert-warning" style="max-width: 760px;">
+  <strong>Dein neuer KI-Schlüssel – wird nur jetzt angezeigt!</strong><br>
+  Kopiere ihn jetzt in das KI-Programm. Danach ist er hier nicht mehr zu sehen.
+  Geht er verloren: einfach widerrufen und einen neuen erzeugen.
+  <input class="form-control mt-2 font-monospace" type="text" readonly
+         value="{{ neuer_schluessel }}" onclick="this.select()" aria-label="Neuer KI-Schlüssel">
+</div>
+{% endif %}
+
+<div class="card mb-3" style="max-width: 760px;">
+  <div class="card-header"><h5 class="mb-0">1. Zugang</h5></div>
+  <div class="card-body">
+    {% if aktiv %}
+      <p>✅ Der KI-Zugang ist <strong>eingeschaltet</strong>.</p>
+      <form method="post">
+        <input type="hidden" name="ki_formular" value="{{ formular }}">
+        <button class="btn btn-outline-danger" name="aktion" value="ausschalten">Ausschalten</button>
+      </form>
+    {% else %}
+      <p>⛔ Der KI-Zugang ist <strong>ausgeschaltet</strong>. Keine KI kann etwas lesen.</p>
+      <form method="post">
+        <input type="hidden" name="ki_formular" value="{{ formular }}">
+        <button class="btn btn-primary" name="aktion" value="einschalten">Einschalten</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-3" style="max-width: 760px;">
+  <div class="card-header"><h5 class="mb-0">2. Schlüssel</h5></div>
+  <div class="card-body">
+    <form method="post" class="row g-2 align-items-end mb-3">
+      <input type="hidden" name="ki_formular" value="{{ formular }}">
+      <div class="col-sm-8">
+        <label class="form-label" for="ki-name">Wofür ist der Schlüssel?</label>
+        <input class="form-control" id="ki-name" name="name" maxlength="80"
+               placeholder="z. B. Open WebUI auf dem KI-Rechner">
+      </div>
+      <div class="col-sm-4">
+        <button class="btn btn-primary w-100" name="aktion" value="erzeugen">Schlüssel erzeugen</button>
+      </div>
+      <div class="form-text">Der Schlüssel darf nur <strong>lesen</strong>. Schreiben ist noch nicht vorgesehen.</div>
+    </form>
+    {% if schluessel %}
+    <table class="table table-sm">
+      <thead><tr><th>Name</th><th>Kennung</th><th>Erzeugt</th><th>Zuletzt benutzt</th><th></th></tr></thead>
+      <tbody>
+      {% for s in schluessel %}
+        <tr class="{% if s.widerrufen_am %}text-muted{% endif %}">
+          <td>{{ s.name }}</td>
+          <td class="font-monospace small">{{ s.kennung }}…</td>
+          <td class="small">{{ (s.angelegt_am or '')[:16]|replace('T', ' ') }}</td>
+          <td class="small">{{ (s.zuletzt_benutzt or '—')[:16]|replace('T', ' ') }}</td>
+          <td>
+            {% if s.widerrufen_am %}
+              <span class="small">widerrufen</span>
+            {% else %}
+              <form method="post" class="d-inline">
+                <input type="hidden" name="ki_formular" value="{{ formular }}">
+                <input type="hidden" name="id" value="{{ s.id }}">
+                <button class="btn btn-sm btn-outline-danger" name="aktion" value="widerrufen">Widerrufen</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="text-muted mb-0">Noch kein Schlüssel. Ohne Schlüssel kann keine KI lesen.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-3" style="max-width: 760px;">
+  <div class="card-header"><h5 class="mb-0">3. KI-Programm verbinden</h5></div>
+  <div class="card-body">
+    <p class="mb-1"><strong>Open WebUI</strong> (Einstellungen → Tools → Verbindung hinzufügen, Art „OpenAPI“):</p>
+    <input class="form-control font-monospace mb-3" type="text" readonly value="{{ basis }}" onclick="this.select()" aria-label="Adresse für Open WebUI">
+    <p class="mb-1"><strong>LM Studio, AnythingLLM</strong> und andere MCP-Programme (Art „Streamable HTTP“):</p>
+    <input class="form-control font-monospace mb-3" type="text" readonly value="{{ basis }}/mcp" onclick="this.select()" aria-label="Adresse für MCP">
+    <p class="small text-muted mb-0">
+      Als Anmeldung jeweils „Bearer“ mit dem Schlüssel von oben eintragen.
+      Steht hier „localhost“ oder „127.0.0.1“, die Adresse des Pi im Heimnetz
+      einsetzen (z. B. <code>http://192.168.1.20:5000/api/ki</code>).
+      Genaue Schritte: <code>docs/KI_API.md</code>.
+    </p>
+  </div>
+</div>
+
+<div class="card mb-3" style="max-width: 760px;">
+  <div class="card-header"><h5 class="mb-0">Datenschutz</h5></div>
+  <div class="card-body">
+    <p class="mb-2">Käufernamen (Cardmarket-Benutzername) sind für die KI
+      <strong>{% if kaeufernamen %}sichtbar{% else %}verborgen{% endif %}</strong>.
+      Adressen und E-Mails sind immer verborgen.</p>
+    <form method="post">
+      <input type="hidden" name="ki_formular" value="{{ formular }}">
+      <input type="hidden" name="aktion" value="kaeufernamen">
+      {% if kaeufernamen %}
+        <button class="btn btn-outline-secondary btn-sm" name="wert" value="0">Käufernamen verbergen</button>
+      {% else %}
+        <button class="btn btn-outline-secondary btn-sm" name="wert" value="1">Käufernamen zeigen</button>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+<details class="mb-3" style="max-width: 760px;">
+  <summary>Was die KI fragen kann ({{ werkzeuge|length }} Werkzeuge)</summary>
+  <ul class="mt-2">
+  {% for w in werkzeuge %}
+    <li><strong>{{ w.titel }}</strong> <span class="text-muted small font-monospace">{{ w.name }}</span></li>
+  {% endfor %}
+  </ul>
+</details>
+
+<div class="card mb-3" style="max-width: 760px;">
+  <div class="card-header"><h5 class="mb-0">Letzte Zugriffe</h5></div>
+  <div class="card-body">
+    {% if zugriffe %}
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Zeit</th><th>Schlüssel</th><th>Weg</th><th>Werkzeug</th><th>Ergebnis</th></tr></thead>
+      <tbody>
+      {% for z in zugriffe %}
+        <tr>
+          <td class="small">{{ z.zeitpunkt[:16]|replace('T', ' ') }}</td>
+          <td>{{ z.schluessel }}</td>
+          <td>{{ z.weg }}</td>
+          <td class="font-monospace small">{{ z.werkzeug or '—' }}</td>
+          <td>{% if z.ergebnis == 'ok' %}✅{% elif z.ergebnis == 'abgelehnt' %}⛔ abgelehnt{% else %}⚠ {{ z.ergebnis }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="text-muted mb-0">Noch keine Zugriffe.</p>
+    {% endif %}
+    <div class="form-text">Festgehalten wird nur wann, welcher Schlüssel und welches Werkzeug – keine Inhalte.</div>
+  </div>
+</div>
+{% endblock %}
