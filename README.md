@@ -260,5 +260,8 @@ python -m pytest
   bereinigt.
 - [docs/GMAIL_SETUP.md](docs/GMAIL_SETUP.md) — Gmail OAuth setup for order
   ingestion.
+- [docs/KI_API.md](docs/KI_API.md) — KI-Zugang für eine lokale KI im Heimnetz
+  (Open WebUI, LM Studio, AnythingLLM): einschalten, Schlüssel erzeugen,
+  verbinden. Nur lesen; eigener Schlüssel neben der Buchhaltungs-API.
 - [docs/FUTURE_IMPROVEMENTS.md](docs/FUTURE_IMPROVEMENTS.md) — suggested future
   enhancements and Raspberry Pi deployment notes (systemd, nginx).

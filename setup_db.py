@@ -347,6 +347,11 @@ def initialize_database() -> None:
             "CREATE INDEX IF NOT EXISTS idx_einsortieren_liste ON einsortieren(liste)"
         )
 
+        # KI-Zugang: Schlüssel (nur als Prüfsumme), Zugriffsprotokoll ohne
+        # Inhalte, Einstellungen. Ohne Eintrag „aktiv = 1“ bleibt er aus.
+        from .ki_kern import lege_tabellen_an as ki_tabellen_anlegen
+        ki_tabellen_anlegen(cursor)
+
         # Tabelle 6: Audit log for tracking changes
         cursor.execute(
             """
