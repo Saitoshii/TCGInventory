@@ -71,6 +71,7 @@ FOOTER_HAIRLINE_FROM_BOTTOM_MM = 41
 # ab der 13. Karte alles.
 ROW_H_MM = 11                 # Höhe einer Positionszeile
 TOTALS_H_MM = 22              # Zwischensumme + Versand + Gesamt samt Strich
+HINWEIS_W_MM = 86             # Steuerhinweis der Rechnung, links neben den Summen
 # Unterkante der Tabelle: 4 mm Luft über der Fußzeile.
 TABLE_BOTTOM_MM = PAGE_H_MM - FOOTER_HAIRLINE_FROM_BOTTOM_MM - 4
 # --- Kopf der Folgeseiten --------------------------------------------------
@@ -153,6 +154,22 @@ TEXTS = {
         "entfallen_mehrere": "{n} Positionen waren leider nicht lieferbar und wurden erstattet.",
         "continued": "Bestellung {number} — Fortsetzung",
         "page": "Seite {n} von {gesamt}",
+        "rechnung": {
+            "subject": "Rechnung {number}",
+            "entwurf": "Rechnung – ENTWURF",
+            "continued": "Rechnung {number} — Fortsetzung",
+            "datum": "Rechnungsdatum: {datum}",
+            "bestellung": "Bestellung: {number} vom {datum}",
+            "berichtigung": "Diese Rechnung berichtigt und ersetzt die Rechnung "
+                            "{number} vom {datum}.",
+            "col_price": "EINZELPREIS",
+            "steuerfrei": "Steuerfrei nach § 19 UStG (Kleinunternehmer). "
+                          "Es wird keine Umsatzsteuer ausgewiesen.",
+            "bezahlt_cardmarket": "Der Betrag wurde bereits über Cardmarket bezahlt.",
+            "bezahlt": "Der Betrag wurde bereits bezahlt.",
+            "steuernummer": "Steuernummer: {wert}",
+            "ust_id": "USt-IdNr.: {wert}",
+        },
     },
     "en": {
         "subject": "Order {number}",
@@ -167,6 +184,22 @@ TEXTS = {
         "entfallen_mehrere": "{n} items were unfortunately unavailable and have been refunded.",
         "continued": "Order {number} — continued",
         "page": "Page {n} of {gesamt}",
+        "rechnung": {
+            "subject": "Invoice {number}",
+            "entwurf": "Invoice – DRAFT",
+            "continued": "Invoice {number} — continued",
+            "datum": "Invoice date: {datum}",
+            "bestellung": "Order: {number} of {datum}",
+            "berichtigung": "This invoice corrects and replaces invoice "
+                            "{number} of {datum}.",
+            "col_price": "UNIT PRICE",
+            "steuerfrei": "VAT exempt under § 19 UStG (German small business "
+                          "scheme, Kleinunternehmer). No VAT is charged.",
+            "bezahlt_cardmarket": "The amount has already been paid via Cardmarket.",
+            "bezahlt": "The amount has already been paid.",
+            "steuernummer": "German tax number: {wert}",
+            "ust_id": "VAT ID: {wert}",
+        },
     },
 }
 
@@ -531,6 +564,7 @@ def render_shipping_note(
     badge_path: Optional[str] = None,
     compress: bool = True,
     entfallene_positionen: int = 0,
+    rechnung: Optional[dict] = None,
 ) -> bytes:
     """Render the branded A4 shipping note and return the PDF as bytes.
 
@@ -551,7 +585,16 @@ def render_shipping_note(
         entfallene_positionen: Anzahl der Positionen, die nicht lieferbar waren
             und erstattet wurden. Sie stehen nicht in ``positions`` — der Satz
             erklärt dem Käufer, warum die Summe niedriger ist als bestellt.
+        rechnung: macht aus dem Anschreiben eine Rechnung (siehe
+            ``rechnung.py``). Gleiches Blatt, gleiche Tabelle; Betreff, Kopf und
+            Fuß tragen dann die Rechnungsangaben. Schlüssel: ``nummer`` (leer =
+            Entwurf), ``bestelldatum``, ``name``, ``steuernummer``, ``ust_id``,
+            ``cardmarket`` und bei einer Berichtigung ``ersetzt`` als
+            ``(nummer, datum)``. Das Rechnungsdatum ist ``date`` — und muss
+            angegeben sein, damit ein Nachdruck kein neues Datum bekommt.
     """
+    if rechnung is not None and date is None:
+        raise ValueError("Eine Rechnung braucht ein festes Rechnungsdatum.")
     cfg = config or get_shop_config()
     logo = logo_path or cfg.get("logo_path")
     totals = dict(totals or {})
@@ -562,6 +605,17 @@ def render_shipping_note(
     lang = (lang or detect_language(recipient_lines))
     lang = lang if lang in TEXTS else "de"
     t = TEXTS[lang]
+    rt = t["rechnung"]
+    if rechnung is not None:
+        re_nummer = rechnung.get("nummer") or ""
+        betreff = (rt["subject"].format(number=re_nummer) if re_nummer
+                   else rt["entwurf"])
+        folgetitel = rt["continued"].format(number=re_nummer or "ENTWURF")
+        preis_kopf = rt["col_price"]
+    else:
+        betreff = t["subject"].format(number=order_number)
+        folgetitel = t["continued"].format(number=order_number)
+        preis_kopf = t["col_price"]
 
     if country:
         body_lines = list(recipient_lines[:-1])
@@ -617,7 +671,7 @@ def render_shipping_note(
         y += adr_abstand
 
     # --- Subject + city/date + gold rule ---
-    text(PAGE_MARGIN_MM, SUBJECT_TOP_MM, t["subject"].format(number=order_number),
+    text(PAGE_MARGIN_MM, SUBJECT_TOP_MM, betreff,
          _SERIF, "B", 14, INK, w=120)
     text(PAGE_MARGIN_MM, SUBJECT_TOP_MM + 1.5, f"{cfg['city']}, {date_str}",
          _SANS, "", 9.5, GREY, w=CONTENT_W_MM, align="R")
@@ -625,10 +679,26 @@ def render_shipping_note(
     pdf.set_line_width(0.4)
     pdf.line(PAGE_MARGIN_MM, SUBJECT_TOP_MM + 8, PAGE_W_MM - PAGE_MARGIN_MM, SUBJECT_TOP_MM + 8)
 
-    # --- Greeting + thank-you + note ---
-    text(PAGE_MARGIN_MM, GREETING_TOP_MM, _greeting(buyer_name, lang), _SERIF, "", 11, INK)
-    text(PAGE_MARGIN_MM, GREETING_TOP_MM + 6, t["thanks"], _SERIF, "", 11, INK, w=CONTENT_W_MM)
-    text(PAGE_MARGIN_MM, GREETING_TOP_MM + 12, t["note"], _SERIF, "I", 10.5, GREY, w=CONTENT_W_MM)
+    if rechnung is not None:
+        # --- Rechnungsangaben statt Anrede ---
+        kopfzeilen = [
+            rt["datum"].format(datum=date_str),
+            rt["bestellung"].format(
+                number=order_number,
+                datum=_format_date(rechnung.get("bestelldatum"), lang)),
+        ]
+        if rechnung.get("ersetzt"):
+            alt_nummer, alt_datum = rechnung["ersetzt"]
+            kopfzeilen.append(rt["berichtigung"].format(
+                number=alt_nummer, datum=_format_date(alt_datum, lang)))
+        for i, zeile in enumerate(kopfzeilen):
+            text(PAGE_MARGIN_MM, GREETING_TOP_MM + i * 6, zeile, _SERIF, "", 11,
+                 INK, w=CONTENT_W_MM)
+    else:
+        # --- Greeting + thank-you + note ---
+        text(PAGE_MARGIN_MM, GREETING_TOP_MM, _greeting(buyer_name, lang), _SERIF, "", 11, INK)
+        text(PAGE_MARGIN_MM, GREETING_TOP_MM + 6, t["thanks"], _SERIF, "", 11, INK, w=CONTENT_W_MM)
+        text(PAGE_MARGIN_MM, GREETING_TOP_MM + 12, t["note"], _SERIF, "I", 10.5, GREY, w=CONTENT_W_MM)
 
     def tabellenkopf(yy: float) -> float:
         """Spaltenüberschriften zeichnen, gibt das neue y zurück."""
@@ -638,7 +708,7 @@ def render_shipping_note(
         pdf.set_xy(_COL_QTY_X, yy); pdf.cell(16, 5, t["col_qty"])
         pdf.set_xy(_COL_CARD_X, yy); pdf.cell(70, 5, t["col_card"])
         pdf.set_xy(_COL_COND_X, yy); pdf.cell(35, 5, t["col_cond"])
-        pdf.set_xy(_PRICE_RIGHT_X - 30, yy); pdf.cell(30, 5, t["col_price"], align="R")
+        pdf.set_xy(_PRICE_RIGHT_X - 30, yy); pdf.cell(30, 5, preis_kopf, align="R")
         pdf.set_char_spacing(0)
         yy += 6
         pdf.set_draw_color(*HAIRLINE)
@@ -675,7 +745,7 @@ def render_shipping_note(
                 logo_b = 0.0
         # Der Titel endet vor dem Logo, die Linie liegt unter beiden.
         text(PAGE_MARGIN_MM, CONT_TITLE_TOP_MM,
-             t["continued"].format(number=order_number), _SERIF, "", 12, INK,
+             folgetitel, _SERIF, "", 12, INK,
              w=CONTENT_W_MM - logo_b - 4)
         pdf.set_draw_color(*GOLD)
         pdf.set_line_width(0.4)
@@ -743,6 +813,17 @@ def render_shipping_note(
     pdf.line(_TOTALS_LABEL_RIGHT_X - 60, y + 13.5, _PRICE_RIGHT_X, y + 13.5)
     total_row(y + 15, t["total"], total, bold=True)
 
+    if rechnung is not None:
+        # Links neben den Summen: dort ist Platz, und der Hinweis steht beim
+        # Betrag, auf den er sich bezieht. Beides bleibt mit den Summen zusammen.
+        bezahlt = rt["bezahlt_cardmarket" if rechnung.get("cardmarket") else "bezahlt"]
+        pdf.set_font(_SERIF, "", 9)
+        hinweise = (umbrechen(pdf, rt["steuerfrei"], HINWEIS_W_MM)
+                    + umbrechen(pdf, bezahlt, HINWEIS_W_MM))
+        for i, stueck in enumerate(hinweise):
+            text(PAGE_MARGIN_MM, y + i * 4.4, stueck, _SERIF, "", 9, INK,
+                 w=HINWEIS_W_MM)
+
     # Ohne diesen Satz steht auf dem Beileger eine niedrigere Summe als in der
     # Bestellbestätigung, und niemand weiß warum. Die entfallenen Positionen
     # selbst stehen bewusst nicht darauf — geliefert wurden sie nicht.
@@ -758,19 +839,32 @@ def render_shipping_note(
     pdf.set_line_width(0.2)
     pdf.line(PAGE_MARGIN_MM, hairline_y, PAGE_W_MM - PAGE_MARGIN_MM, hairline_y)
 
-    badge = badge_path or cfg.get("badge_path")
-    badge_y = hairline_y + 2
-    if badge and Path(badge).exists():
-        try:
-            bw = FOOTER_BADGE_HEIGHT_MM * bild_seitenverhaeltnis(badge)
-            pdf.image(badge, x=(PAGE_W_MM - bw) / 2, y=badge_y, h=FOOTER_BADGE_HEIGHT_MM)
-        except Exception:
-            pass
-    sentence_y = badge_y + FOOTER_BADGE_HEIGHT_MM + 2
-    text(PAGE_MARGIN_MM, sentence_y, t["review"], _SERIF, "I", 10, GOLD,
-         w=CONTENT_W_MM, align="C")
-    text(PAGE_MARGIN_MM, sentence_y + 6, cfg.get("footer_sender_line", cfg["sender_line"]),
-         _SANS, "", 8.5, GREY, w=CONTENT_W_MM, align="C")
+    if rechnung is not None:
+        # Vollständiger Name, Anschrift und Steuerangabe des Ausstellers.
+        steuer = [rt[feld].format(wert=rechnung[feld])
+                  for feld in ("steuernummer", "ust_id") if rechnung.get(feld)]
+        fusszeilen = [
+            (rechnung["name"], "B"),
+            (f"{cfg['street']} · {cfg['zip_city']} · {cfg['country']}", ""),
+            (" · ".join(steuer), ""),
+        ]
+        for i, (zeile, stil) in enumerate(fusszeilen):
+            text(PAGE_MARGIN_MM, hairline_y + 5 + i * 5.5, zeile, _SANS, stil, 9,
+                 INK, w=CONTENT_W_MM, align="C")
+    else:
+        badge = badge_path or cfg.get("badge_path")
+        badge_y = hairline_y + 2
+        if badge and Path(badge).exists():
+            try:
+                bw = FOOTER_BADGE_HEIGHT_MM * bild_seitenverhaeltnis(badge)
+                pdf.image(badge, x=(PAGE_W_MM - bw) / 2, y=badge_y, h=FOOTER_BADGE_HEIGHT_MM)
+            except Exception:
+                pass
+        sentence_y = badge_y + FOOTER_BADGE_HEIGHT_MM + 2
+        text(PAGE_MARGIN_MM, sentence_y, t["review"], _SERIF, "I", 10, GOLD,
+             w=CONTENT_W_MM, align="C")
+        text(PAGE_MARGIN_MM, sentence_y + 6, cfg.get("footer_sender_line", cfg["sender_line"]),
+             _SANS, "", 8.5, GREY, w=CONTENT_W_MM, align="C")
 
     # --- Fold / hole marks ---
     pdf.set_draw_color(*HAIRLINE)

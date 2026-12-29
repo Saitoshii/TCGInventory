@@ -352,6 +352,11 @@ def initialize_database() -> None:
         from .ki_kern import lege_tabellen_an as ki_tabellen_anlegen
         ki_tabellen_anlegen(cursor)
 
+        # Rechnungen (rechnung.py): Angaben zum eigenen Betrieb und das
+        # unveränderliche Doppel jeder ausgestellten Rechnung.
+        from .rechnung import lege_tabellen_an as rechnungstabellen_anlegen
+        rechnungstabellen_anlegen(cursor)
+
         # Tabelle 6: Audit log for tracking changes
         cursor.execute(
             """
