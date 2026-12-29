@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h2 class="page-title mb-0">Rechnungen <small>· {{ gesamt }}</small></h2>
+  <a href="{{ url_for('verkaufte_bestellungen') }}" class="btn btn-outline-secondary btn-sm">
+    Neue Rechnung: Bestellung suchen →</a>
+</div>
+
+<form method="get" class="d-flex gap-2 mb-3 flex-wrap" action="{{ url_for('rechnungen_liste') }}">
+  <input type="search" name="q" value="{{ suche }}" class="form-control" style="max-width:320px;"
+         placeholder="Rechnungsnummer, Bestellnummer, Name…" aria-label="Suchen">
+  <button class="btn btn-outline-primary" type="submit">Suchen</button>
+  {% if suche %}<a class="btn btn-outline-secondary" href="{{ url_for('rechnungen_liste') }}">Zurücksetzen</a>{% endif %}
+</form>
+
+{% if not rechnungen %}
+<div class="empty-state">
+  <span class="ico">📄</span>
+  {% if suche %}Keine Rechnung passt zu „{{ suche }}".
+  {% else %}Noch keine Rechnung ausgestellt. Der Knopf „Rechnung" steht an jeder Bestellung.{% endif %}
+</div>
+{% else %}
+<div class="table-responsive">
+  <table class="table align-middle">
+    <thead><tr><th>Nummer</th><th>Datum</th><th>Empfänger</th><th>Bestellung</th>
+      <th class="text-end">Betrag</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rechnungen %}
+    <tr>
+      <td class="text-nowrap"><strong>{{ r.nummer }}</strong>
+        {% if r.ersetzt_durch %}<div class="small text-warning">berichtigt durch {{ r.ersetzt_durch }}</div>{% endif %}</td>
+      <td class="text-nowrap">{{ r.ausgestellt_am[8:10] }}.{{ r.ausgestellt_am[5:7] }}.{{ r.ausgestellt_am[:4] }}</td>
+      <td>{{ r.empfaenger.splitlines()[0] }}<div class="small text-muted">{{ r.buyer_name }}</div></td>
+      <td>{{ r.order_number }}</td>
+      <td class="text-end text-nowrap">{{ euro(r.betrag_cent) }}</td>
+      <td class="text-end"><a class="btn btn-outline-info btn-sm text-nowrap" target="_blank" rel="noopener"
+             href="{{ url_for('rechnung_pdf', rechnung_id=r.id) }}">🖨️ Drucken</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if letzte_seite > 1 %}
+<nav class="d-flex justify-content-between align-items-center mt-3">
+  {% if seite > 1 %}<a class="btn btn-outline-secondary btn-sm"
+     href="{{ url_for('rechnungen_liste', q=suche or None, seite=seite - 1) }}">← Neuere</a>{% else %}<span></span>{% endif %}
+  <span class="text-muted small">Seite {{ seite }} von {{ letzte_seite }}</span>
+  {% if seite < letzte_seite %}<a class="btn btn-outline-secondary btn-sm"
+     href="{{ url_for('rechnungen_liste', q=suche or None, seite=seite + 1) }}">Ältere →</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

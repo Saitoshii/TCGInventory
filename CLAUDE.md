@@ -65,6 +65,13 @@ zu Hand): `direktverkauf.py` legt ihn in **denselben** Tabellen an, nur mit
 Beileger, API und Buchhaltung laufen unverändert weiter. Details:
 `docs/ORDERS.md`, Abschnitt 6.
 
+## Rechnungen
+`rechnung.py` stellt auf Wunsch eine Kleinunternehmer-Rechnung zu einer
+Bestellung aus — ein Dokument wie Beileger und Quittung, keine Buchung.
+Gespeicherte Rechnungen (Tabelle `rechnungen`) **nie ändern oder löschen**,
+Fehler werden berichtigt. Name und Steuernummer stehen nur in der Datenbank,
+**nie im Repository** (öffentlich). Details: `docs/ORDERS.md`, „Rechnungen".
+
 ## Prinzipien (wichtig)
 1. **Nie blind raten.** Bei mehrdeutigem Karten-Match oder geparster
    Käuferadresse: die Kandidaten bzw. Werte zur Bestätigung anzeigen, niemals

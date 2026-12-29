@@ -67,8 +67,10 @@ from TCGInventory.order_service import (
     produkt_passt,
 )
 from TCGInventory import positionen as positionen_modul
-from TCGInventory.shipping_note import render_shipping_note, detect_language
+from TCGInventory.shipping_note import (
+    render_shipping_note, detect_language, get_shop_config)
 from TCGInventory.quittung import render_quittung
+from TCGInventory import rechnung as rechnung_modul
 from TCGInventory import direktverkauf
 from TCGInventory import lager_manager
 from TCGInventory import bestandspruefung
@@ -4190,6 +4192,130 @@ def quittung_pdf(order_id: int):
     )
 
 
+# ---------------------------------------------------------------------------
+# Rechnungen (rechnung.py)
+# ---------------------------------------------------------------------------
+#: Rechnungen je Seite in der Übersicht.
+RECHNUNGEN_JE_SEITE = 25
+
+
+@app.route("/orders/<int:order_id>/rechnung", methods=["GET", "POST"])
+@login_required
+def rechnung_zu_bestellung(order_id: int):
+    """Rechnung zu einer Bestellung ansehen, ausstellen oder berichtigen.
+
+    Der Entwurf speichert nichts. Beim Ausstellen wird das fertige PDF
+    abgelegt; jeder Nachdruck liefert genau dieses Dokument.
+    """
+    eingabe: dict = {}
+    with sqlite3.connect(DB_FILE) as conn:
+        if request.method == "POST":
+            eingabe = {"empfaenger": request.form.get("empfaenger", ""),
+                       "sprache": request.form.get("sprache", "")}
+            ersetzt = request.form.get("ersetzt_id", "").strip()
+            try:
+                if request.form.get("aktion") == "entwurf":
+                    inhalt = rechnung_modul.entwurf(
+                        conn, order_id, eingabe["empfaenger"], eingabe["sprache"])
+                    return _pdf_antwort(inhalt, f"rechnung_entwurf_{order_id}.pdf")
+                if request.form.get("aktion") == "preise":
+                    anzahl = rechnung_modul.trage_preise_nach(conn, order_id, {
+                        int(feld[6:]): wert for feld, wert in request.form.items()
+                        if feld.startswith("preis_") and feld[6:].isdigit()})
+                    flash(f"{anzahl} Preis(e) nachgetragen.", "success")
+                    return redirect(url_for("rechnung_zu_bestellung",
+                                            order_id=order_id))
+                neu = rechnung_modul.stelle_aus(
+                    conn, order_id, eingabe["empfaenger"], eingabe["sprache"],
+                    benutzer=session.get("user", "system"),
+                    ersetzt_id=int(ersetzt) if ersetzt.isdigit() else None,
+                    summe_bestaetigt=request.form.get("summe_bestaetigt") == "1")
+                flash(f"Rechnung {neu['nummer']} ausgestellt und gespeichert.",
+                      "success")
+                return redirect(url_for("rechnung_zu_bestellung", order_id=order_id))
+            except rechnung_modul.RechnungFehler as exc:
+                flash(str(exc), "error")
+
+        daten = rechnung_modul.vorgang(conn, order_id)
+        if daten is None:
+            flash("Bestellung nicht gefunden", "error")
+            return redirect(url_for("list_orders"))
+        vorhandene = rechnung_modul.zu_bestellung(conn, order_id)
+        angaben_fehlen = rechnung_modul.fehlende_angaben(rechnung_modul.angaben(conn))
+
+    gueltig = vorhandene[0] if vorhandene else None
+    return render_template(
+        "rechnung.html", daten=daten, vorhandene=vorhandene, gueltig=gueltig,
+        angaben_fehlen=angaben_fehlen, euro=rechnung_modul.euro,
+        heute=datetime.now().strftime("%d.%m.%Y"),
+        formular_offen=bool(eingabe),
+        empfaenger=eingabe.get("empfaenger")
+        or (gueltig["empfaenger"] if gueltig else daten["adresse"]),
+        sprache=eingabe.get("sprache")
+        or (gueltig["sprache"] if gueltig else daten["sprache"]))
+
+
+@app.route("/rechnungen")
+@login_required
+def rechnungen_liste():
+    """Alle ausgestellten Rechnungen — zum Nachdrucken."""
+    suche = (request.args.get("q") or "").strip()
+    try:
+        seite = max(1, int(request.args.get("seite", 1)))
+    except (TypeError, ValueError):
+        seite = 1
+    with sqlite3.connect(DB_FILE) as conn:
+        gesamt, eintraege = rechnung_modul.liste(
+            conn, suche, RECHNUNGEN_JE_SEITE, (seite - 1) * RECHNUNGEN_JE_SEITE)
+    return render_template(
+        "rechnungen.html", rechnungen=eintraege, suche=suche, seite=seite,
+        gesamt=gesamt, euro=rechnung_modul.euro,
+        letzte_seite=max(1, -(-gesamt // RECHNUNGEN_JE_SEITE)))
+
+
+@app.route("/rechnungen/<int:rechnung_id>/pdf")
+@login_required
+def rechnung_pdf(rechnung_id: int):
+    """Das gespeicherte PDF — bei jedem Aufruf unverändert dasselbe."""
+    with sqlite3.connect(DB_FILE) as conn:
+        gefunden = rechnung_modul.pdf(conn, rechnung_id)
+    if gefunden is None:
+        flash("Rechnung nicht gefunden", "error")
+        return redirect(url_for("rechnungen_liste"))
+    nummer, inhalt = gefunden
+    return _pdf_antwort(inhalt, f"rechnung_{nummer}.pdf")
+
+
+@app.route("/system/rechnungsangaben", methods=["GET", "POST"])
+@login_required
+def rechnungsangaben_view():
+    """Name und Steuerangaben für die Rechnung eintragen.
+
+    Sie stehen nur in der Datenbank, nie im (öffentlichen) Repository.
+    """
+    with sqlite3.connect(DB_FILE) as conn:
+        werte = rechnung_modul.angaben(conn)
+        if request.method == "POST":
+            werte = {f: request.form.get(f, "") for f in rechnung_modul.ANGABEN}
+            try:
+                rechnung_modul.speichere_angaben(
+                    conn, werte["name"], werte["steuernummer"], werte["ust_id"],
+                    werte["kleinunternehmer"] == "1")
+                flash("Rechnungsangaben gespeichert.", "success")
+                return redirect(url_for("rechnungsangaben_view"))
+            except rechnung_modul.RechnungFehler as exc:
+                flash(str(exc), "error")
+    return render_template("rechnungsangaben.html", werte=werte,
+                           betrieb=get_shop_config())
+
+
+def _pdf_antwort(inhalt: bytes, dateiname: str) -> Response:
+    return Response(
+        inhalt, mimetype="application/pdf",
+        headers={"Content-Disposition": f"inline; filename={dateiname}",
+                 "Cache-Control": "no-store"})
+
+
 @app.route("/orders/neu", methods=["GET", "POST"])
 @login_required
 def direktverkauf_neu():
@@ -4482,7 +4608,12 @@ def delete_order(order_id: int):
         c.execute("DELETE FROM orders WHERE id = ?", (order_id,))
         conn.commit()
 
+        rechnungen = rechnung_modul.zu_bestellung(conn, order_id)
+
     flash("Bestellung gelöscht. Der Bestand wurde dabei nicht verändert.")
+    if rechnungen:
+        flash(f"Die Rechnung {rechnungen[0]['nummer']} dazu bleibt unter "
+              f"Bestellungen → Rechnungen gespeichert.", "warning")
     return redirect(url_for("list_orders"))
 
 

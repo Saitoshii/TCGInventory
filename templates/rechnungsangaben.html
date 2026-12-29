@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 class="page-title mb-3">Rechnungsangaben</h2>
+<p class="text-muted" style="max-width: 760px;">
+  Diese Angaben stehen auf jeder neuen Rechnung. Sie werden nur in eurer Datenbank
+  gespeichert. Schon ausgestellte Rechnungen ändern sich dadurch nicht.
+</p>
+<div class="card" style="max-width: 760px;">
+  <div class="card-body">
+    <form method="post">
+      <div class="mb-3">
+        <label class="form-label" for="name">Vollständiger Name der GbR</label>
+        <input class="form-control" id="name" name="name" maxlength="100" required value="{{ werte.name }}">
+        <div class="form-text">So, wie die GbR beim Finanzamt geführt wird.</div>
+      </div>
+      <div class="mb-3">
+        <span class="form-label d-block">Anschrift</span>
+        {{ betrieb.street }}, {{ betrieb.zip_city }}
+      </div>
+      <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="steuernummer">Steuernummer der GbR</label>
+          <input class="form-control" id="steuernummer" name="steuernummer" maxlength="20" value="{{ werte.steuernummer }}">
+          <div class="form-text">Die der GbR, nicht eure persönliche Steuer-ID.</div>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="ust_id">USt-IdNr. (falls vorhanden)</label>
+          <input class="form-control" id="ust_id" name="ust_id" maxlength="20" placeholder="DE123456789" value="{{ werte.ust_id }}">
+          <div class="form-text">Ist sie eingetragen, steht sie statt der Steuernummer auf der Rechnung.</div>
+        </div>
+      </div>
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="kleinunternehmer" name="kleinunternehmer" value="1"
+               {% if werte.kleinunternehmer == '1' %}checked{% endif %}>
+        <label class="form-check-label" for="kleinunternehmer">
+          Wir sind Kleinunternehmer nach § 19 UStG.</label>
+        <div class="form-text">Ohne Häkchen wird keine Rechnung ausgestellt: Umsatzsteuer kann
+          dieses Programm nicht ausweisen. Endet die Regelung, das Häkchen bitte entfernen.</div>
+      </div>
+      <button class="btn btn-primary" type="submit">Speichern</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

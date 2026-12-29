@@ -46,16 +46,17 @@
             </ul>
           </li>
           <li class="nav-item dropdown">
-            <a class="nav-link dropdown-toggle {% if ep in ['list_orders', 'verkaufte_bestellungen', 'direktverkauf_neu', 'bestellungen_nachlesen'] %}active{% endif %}"
+            <a class="nav-link dropdown-toggle {% if ep in ['list_orders', 'verkaufte_bestellungen', 'direktverkauf_neu', 'bestellungen_nachlesen', 'rechnungen_liste', 'rechnung_zu_bestellung'] %}active{% endif %}"
                href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Bestellungen</a>
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="{{ url_for('list_orders') }}">Offene Bestellungen</a></li>
               <li><a class="dropdown-item" href="{{ url_for('verkaufte_bestellungen') }}">Verkaufte Bestellungen</a></li>
+              <li><a class="dropdown-item" href="{{ url_for('rechnungen_liste') }}">Rechnungen</a></li>
               <li><a class="dropdown-item" href="{{ url_for('bestellungen_nachlesen') }}">Beträge nachlesen</a></li>
             </ul>
           </li>
           <li class="nav-item dropdown">
-            <a class="nav-link dropdown-toggle {% if ep in ['audit_log_view', 'export_cards', 'sales_export_view', 'card_data_view', 'backup_status_view', 'inventory_cleanup_view', 'upload_database', 'update_view', 'bestand_pruefen_view', 'ki_zugang_view'] %}active{% endif %}"
+            <a class="nav-link dropdown-toggle {% if ep in ['audit_log_view', 'export_cards', 'sales_export_view', 'card_data_view', 'backup_status_view', 'inventory_cleanup_view', 'upload_database', 'update_view', 'bestand_pruefen_view', 'ki_zugang_view', 'rechnungsangaben_view'] %}active{% endif %}"
                href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">System</a>
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="{{ url_for('audit_log_view') }}">Audit-Log</a></li>
@@ -67,6 +68,7 @@
               <li><a class="dropdown-item" href="{{ url_for('card_data_view') }}">Kartendaten</a></li>
               <li><a class="dropdown-item" href="{{ url_for('backup_status_view') }}">Backup</a></li>
               <li><a class="dropdown-item" href="{{ url_for('bestand_pruefen_view') }}">Bestand prüfen</a></li>
+              <li><a class="dropdown-item" href="{{ url_for('rechnungsangaben_view') }}">Rechnungsangaben</a></li>
               <li><a class="dropdown-item" href="{{ url_for('ki_zugang_view') }}">KI-Zugang</a></li>
               <li><a class="dropdown-item" href="{{ url_for('inventory_cleanup_view') }}">Inventar aufräumen</a></li>
               <li><a class="dropdown-item" href="{{ url_for('upload_database') }}">DB hochladen</a></li>

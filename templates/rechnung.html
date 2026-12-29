@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block content %}
+{#
+  Rechnung zu einer Bestellung.
+
+  Eine ausgestellte Rechnung ändert sich nicht mehr: „Drucken" liefert immer das
+  gespeicherte PDF. Stimmt etwas nicht, entsteht eine Berichtigung mit eigener
+  Nummer; die alte bleibt erhalten.
+#}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h2 class="page-title mb-0">Rechnung <small>· Bestellung {{ daten.order_number or daten.order_id }} · {{ daten.buyer_name }}</small></h2>
+  <a href="{{ url_for('rechnungen_liste') }}" class="btn btn-outline-secondary btn-sm">Alle Rechnungen</a>
+</div>
+
+{% if gueltig %}
+<div class="card mb-3" style="max-width: 760px;">
+  <div class="card-body">
+    <p class="mb-2">✅ <strong>{{ gueltig.nummer }}</strong> vom
+      {{ gueltig.ausgestellt_am[8:10] }}.{{ gueltig.ausgestellt_am[5:7] }}.{{ gueltig.ausgestellt_am[:4] }}
+      über <strong>{{ euro(gueltig.betrag_cent) }}</strong></p>
+    <a class="btn btn-primary" target="_blank" rel="noopener"
+       href="{{ url_for('rechnung_pdf', rechnung_id=gueltig.id) }}">🖨️ Rechnung drucken</a>
+    <div class="form-text">Datum und Inhalt bleiben bei jedem Nachdruck gleich.</div>
+    {% if gueltig.betrag_cent != daten.gesamt_cent %}
+    <div class="alert alert-warning mt-3 mb-0">
+      Die Bestellung wurde seit der Rechnung geändert und ergibt jetzt
+      {{ euro(daten.gesamt_cent) }}. Bitte unten eine Berichtigung ausstellen.
+    </div>
+    {% endif %}
+    {% if vorhandene|length > 1 %}
+    <div class="small text-muted mt-3">Berichtigte frühere Rechnungen:
+      {% for r in vorhandene[1:] %}
+      <a target="_blank" rel="noopener" href="{{ url_for('rechnung_pdf', rechnung_id=r.id) }}">{{ r.nummer }}</a>{% if not loop.last %}, {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if angaben_fehlen %}
+<div class="alert alert-warning" style="max-width: 760px;">
+  <strong>Bevor es losgeht, fehlen noch eure Angaben:</strong>
+  <ul class="mb-2">{% for f in angaben_fehlen %}<li>{{ f }}</li>{% endfor %}</ul>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('rechnungsangaben_view') }}">Angaben eintragen</a>
+</div>
+{% endif %}
+{% if daten.fehler %}
+<div class="alert alert-danger" style="max-width: 760px;">
+  <strong>So lässt sich noch keine Rechnung ausstellen:</strong>
+  <ul class="mb-0">{% for f in daten.fehler %}<li>{{ f }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if daten.ohne_preis %}
+<div class="card mb-3" style="max-width: 760px;">
+  <div class="card-body">
+    <form method="post">
+      <p>Fehlende Preise nachtragen (Preis <strong>pro Stück</strong>, steht in der
+        Bestellung bei Cardmarket):</p>
+      {% for p in daten.ohne_preis %}
+      <div class="row g-2 align-items-center mb-2">
+        <label class="col-8" for="preis_{{ p.id }}">{{ p.quantity }}× {{ p.card_name }}</label>
+        <div class="col-4"><input class="form-control form-control-sm" inputmode="decimal"
+             id="preis_{{ p.id }}" name="preis_{{ p.id }}" placeholder="0,00 €"></div>
+      </div>
+      {% endfor %}
+      <button class="btn btn-primary btn-sm" name="aktion" value="preise">Preise speichern</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{% if not angaben_fehlen and not daten.fehler %}
+{% if gueltig %}<details {% if formular_offen %}open{% endif %}><summary class="mb-2">Etwas stimmt nicht? Berichtigung ausstellen</summary>{% endif %}
+<div class="card mb-3" style="max-width: 760px;">
+  <div class="card-body">
+    <form method="post">
+      {% if gueltig %}
+      <input type="hidden" name="ersetzt_id" value="{{ gueltig.id }}">
+      <p class="small text-muted">Es entsteht eine neue Rechnung mit eigener Nummer,
+        die {{ gueltig.nummer }} ersetzt. Die alte bleibt gespeichert.</p>
+      {% endif %}
+      <div class="mb-3">
+        <label class="form-label" for="empfaenger">Rechnungsempfänger</label>
+        <textarea class="form-control" id="empfaenger" name="empfaenger" rows="5" required
+                  placeholder="Firma oder Name&#10;Straße Hausnummer&#10;PLZ Ort">{{ empfaenger }}</textarea>
+        <div class="form-text">Vorbelegt mit der {{ 'bisherigen Rechnungsanschrift' if gueltig else 'Lieferadresse' }}.
+          Kauft eine Firma, gehört ihr vollständiger Name in die erste Zeile.</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="sprache">Sprache</label>
+        <select class="form-select" id="sprache" name="sprache" style="max-width: 200px;">
+          <option value="de" {% if sprache == 'de' %}selected{% endif %}>Deutsch</option>
+          <option value="en" {% if sprache == 'en' %}selected{% endif %}>Englisch</option>
+        </select>
+      </div>
+      <table class="table table-sm" style="max-width: 360px;">
+        <tr><td>Rechnungsdatum</td><td class="text-end">{{ heute }} (heute)</td></tr>
+        <tr><td>Bestellt am</td><td class="text-end">{{ daten.bestelldatum.strftime('%d.%m.%Y') }}</td></tr>
+        <tr><td>Warenwert</td><td class="text-end">{{ euro(daten.warenwert_cent) }}</td></tr>
+        <tr><td>Versand</td><td class="text-end">{{ euro(daten.versand_cent) }}</td></tr>
+        <tr><th>Gesamt</th><th class="text-end">{{ euro(daten.gesamt_cent) }}</th></tr>
+      </table>
+      {% if daten.warnung %}
+      <div class="alert alert-warning">
+        {{ daten.warnung }}
+        <div class="form-check mt-2">
+          <input class="form-check-input" type="checkbox" id="summe_bestaetigt" name="summe_bestaetigt" value="1">
+          <label class="form-check-label" for="summe_bestaetigt">Geprüft: {{ euro(daten.gesamt_cent) }} stimmt.</label>
+        </div>
+      </div>
+      {% endif %}
+      <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-outline-secondary" name="aktion" value="entwurf" formtarget="_blank">Entwurf ansehen</button>
+        <button class="btn btn-primary" name="aktion" value="ausstellen">{{ 'Berichtigung' if gueltig else 'Rechnung' }} ausstellen</button>
+      </div>
+      <div class="form-text">Nach dem Ausstellen lässt sich die Rechnung nicht mehr ändern, nur noch berichtigen.</div>
+    </form>
+  </div>
+</div>
+{% if gueltig %}</details>{% endif %}
+{% endif %}
+{% endblock %}

@@ -52,6 +52,8 @@
           title="Ohne Lieferadresse gibt es keinen Beileger">
     🖨️ Beileger <span class="small">(braucht eine Adresse)</span></button>
   {% endif %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('rechnung_zu_bestellung', order_id=order.id) }}">
+    📄 Rechnung <span class="small">(für Käufer, die eine brauchen)</span></a>
 </div>
 
 <div class="alert alert-secondary">

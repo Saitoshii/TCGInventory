@@ -118,7 +118,8 @@ Die Quittung ist ein eigenes Dokument, kein beschnittener Beileger: ohne
 Anrede, ohne Bewertungssatz, ohne Adressfeld. Schrift, Farben und Absender
 kommen aus `shipping_note` — es gibt nur **einen** Ort fürs Erscheinungsbild.
 
-Ausdrücklich **keine** Rechnung im steuerlichen Sinn.
+Ausdrücklich **keine** Rechnung im steuerlichen Sinn. Braucht ein Käufer eine,
+gibt es dafür ein eigenes Dokument, siehe „Rechnungen".
 
 ### Regeln, die der Code durchsetzt
 
@@ -345,8 +346,40 @@ ist nichts geschrieben.
 - Nach abgelaufener Anmeldung führt ein Formular zur Seite zurück, mit der
   Warnung, dass die Aktion nicht ausgeführt wurde (`auth.login_required`).
 
+## Rechnungen
+
+**Dateien:** `rechnung.py`, `templates/rechnung*.html`
+
+Der Knopf „📄 Rechnung" steht an jeder Bestellung, offen wie verkauft. Alle
+ausgestellten Rechnungen stehen unter **Bestellungen → Rechnungen**.
+
+**Einmalig einrichten:** System → Rechnungsangaben (Name der GbR, Steuernummer
+oder USt-IdNr., Bestätigung der Kleinunternehmerregelung). Die Angaben stehen
+in der Datenbank, **nie im Repository** — das ist öffentlich.
+
+- **Datum:** Rechnungsdatum ist der Tag der Ausstellung, auch bei alten
+  Bestellungen; das Bestelldatum steht daneben. Rückdatiert wird nichts.
+- **Nachdruck:** Das fertige PDF liegt in `rechnungen.pdf` und wird unverändert
+  ausgeliefert, egal was sich an Bestellung, Angaben oder Logo ändert. Es ist
+  zugleich das Doppel nach § 14b UStG (acht Jahre) und überlebt deshalb das
+  Löschen der Bestellung.
+- **Fehler:** werden mit einer neuen Rechnung berichtigt, die sich auf die alte
+  bezieht. Je Bestellung gilt immer die neueste.
+- **Nummern:** `RE-JJJJ-NNNN`, je Jahr fortlaufend.
+- **Fehlt etwas** (Preis, Versandkosten, Bestellnummer), wird nichts
+  ausgestellt. Fehlende Preise alter Bestellungen lassen sich auf der Seite
+  nachtragen; gefüllt werden nur leere Felder. Weicht die Summe von der
+  Bestellung ab, muss sie ausdrücklich bestätigt werden.
+- **Nur für Kleinunternehmer nach § 19 UStG.** Umsatzsteuer kann das Programm
+  nicht ausweisen. Endet die Regelung, muss `rechnung.py` erweitert werden.
+
+Gezeichnet wird mit `render_shipping_note(rechnung=…)` — es gibt weiterhin nur
+einen Ort fürs Erscheinungsbild. Gebucht wird hier nichts.
+
 ## Tests
 
+- **`test_rechnung.py`** — Pflichtangaben, festes Datum, Nachdruck Byte für Byte
+  gleich, Nummern je Jahr, Doppelklick, Berichtigung, Hindernisse, Seiten.
 - **`test_cardmarket_katalog.py`** — Katalog lesen und bereinigen, neue
   Fassung übernehmen, unverändert nicht laden, kaputte Lieferung und
   fehlendes Netz lassen den alten Stand stehen, Suche und Reihenfolge,

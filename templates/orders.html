@@ -117,6 +117,9 @@
           <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('quittung_pdf', order_id=order.id) }}" target="_blank" rel="noopener">
             🧾 Quittung drucken
           </a>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('rechnung_zu_bestellung', order_id=order.id) }}">
+            📄 Rechnung
+          </a>
           {% if order.verkaufskanal and order.verkaufskanal != 'cardmarket' %}
           <span class="badge bg-success">{{ order.verkaufskanal }}</span>
           {% endif %}

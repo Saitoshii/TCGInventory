@@ -68,6 +68,8 @@
       {% endif %}
       <a class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener"
          href="{{ url_for('quittung_pdf', order_id=b.id) }}">🧾 Quittung drucken</a>
+      <a class="btn btn-outline-secondary btn-sm"
+         href="{{ url_for('rechnung_zu_bestellung', order_id=b.id) }}">📄 Rechnung</a>
 
       {# Sprache: der Beileger wird in der gespeicherten Sprache gedruckt. #}
       <span class="text-muted small ms-2">Sprache</span>
